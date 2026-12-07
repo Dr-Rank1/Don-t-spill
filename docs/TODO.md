@@ -6,7 +6,7 @@ Items intentionally deferred from Milestone 1 so there are no silent placeholder
 - [x] Implement pure-Dart 1D shallow-water slosh physics solver (`LiquidSim`) driven by tray roll angle, linear acceleration, and dispersion factor `kappa = tanh(pi*H/L) / (pi*H/L)`.
 - [x] Add rim overflow calculation, `totalSpilled`, `SpillEvent` pooling, foam growth/decay, and fizzy foam-over.
 - [x] Implement `HandModel`, pitch pace inertia, 3 s calibration, Steady Assist `0..3`, left-hand mirror, sensor fallback, Emergency Sip, and `BotPlayer` (`novice`/`average`/`expert`).
-- [ ] Add gameplay hazard force impulses (potholes, matatu brakes, wind gusts, wave deck roll, low-gravity pulses) and level/world integration.
+- [x] Add gameplay hazard force impulses (potholes, matatu brakes, wind gusts, wave deck roll, low-gravity pulses) and level/world integration.
 
 ## Rendering & Shaders (`lib/render/`, `shaders/`)
 - [x] Implement `GlassPainter` with 4 vessel shapes (`Tumbler`, `Mug`, `Tall Glass`, `Paper Cup`) and back-wall -> liquid -> front-glass compositing.
@@ -17,7 +17,8 @@ Items intentionally deferred from Milestone 1 so there are no silent placeholder
 
 ## Levels, Worlds & Progression (`lib/data/`, `assets/levels/`, `assets/worlds/`)
 - [x] Author all 6 world visual specs (`assets/worlds/*.json`) with palettes, 3–4 parallax layers (`<= 40` draw ops), ground surfaces, and ambient particles.
-- [ ] Define level & hazard telegraph (>= 1.2 s lead time) course schemas and world progression logic.
+- [x] Define level & hazard telegraph (>= 1.2 s lead time) course schemas, World 1–2 campaign levels (`w1_l01..w2_l06`), scoring, and Endless/Daily procedural generator.
+- [ ] Author authored campaign levels for Worlds 3–6 (`harambee_wedding`, `lamu_dhow`, `mara_sundowner`, `orbit_cafe`) and star/tip unlock progression.
 - [ ] Implement drink & cup presets (chai glass, coconut bowl, demitasse, orbit bulb) and star/tip unlock progression.
 
 ## Audio (`lib/audio/`, `tool/`)

@@ -1,0 +1,20 @@
+{
+  "id": "w1_l04",
+  "title": "Nairobi Breeze",
+  "subtitle": "New idea: Hold counter-tilt smoothly through gusty Perlin winds",
+  "world": "nairobi_chai",
+  "drink": "chai",
+  "cup": "tall_glass",
+  "fill": 0.84,
+  "lengthMeters": 50,
+  "baseSpeed": 1.0,
+  "starThresholds": [0.60, 0.80, 0.93],
+  "customer": "curious_tourist",
+  "events": [
+    {"at": 9.0, "type": "gust", "dir": 1, "magnitude": 0.40, "duration": 2.0},
+    {"at": 18.0, "type": "pothole", "dir": -1, "magnitude": 0.48},
+    {"at": 26.0, "type": "gust", "dir": -1, "magnitude": 0.46, "duration": 2.2},
+    {"at": 37.0, "type": "speed_bump", "magnitude": 0.52},
+    {"at": 42.0, "type": "gust", "dir": 1, "magnitude": 0.42, "duration": 1.8}
+  ]
+}

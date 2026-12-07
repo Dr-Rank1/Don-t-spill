@@ -422,10 +422,13 @@ class LiquidSim {
         math.sqrt(math.max(0.25, absGy) * rimHeightMeters);
     final viscAlpha = math.min(0.25, _viscosity * dtSub / (dx * dx));
     final foamDecayFactor = math.exp(-_foamDecay * dtSub);
+    // Require a minimum jolt delta before fizz carbonation foams up so calm
+    // 1.0x walking footsteps do not explode fizzy drinks on flat ground.
+    final excessJoltMag = math.max(0.0, verticalJoltMag - 2.4);
     final joltFoamPerSubstep =
         _fizz *
         _foamGain *
-        (verticalJoltMag / substeps) *
+        (excessJoltMag / substeps) *
         LiquidSimConfig.foamVerticalJoltScale;
     final maxFoam = rimHeightMeters * LiquidSimConfig.maxFoamHeightFraction;
 

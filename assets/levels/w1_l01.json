@@ -1,0 +1,14 @@
+{
+  "id": "w1_l01",
+  "title": "Morning Calm",
+  "subtitle": "Warm up your wrists along Mama's quiet morning curb",
+  "world": "nairobi_chai",
+  "drink": "water",
+  "cup": "tumbler",
+  "fill": 0.85,
+  "lengthMeters": 30,
+  "baseSpeed": 1.0,
+  "starThresholds": [0.60, 0.80, 0.95],
+  "customer": "patient_mzee",
+  "events": []
+}

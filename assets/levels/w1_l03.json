@@ -1,0 +1,19 @@
+{
+  "id": "w1_l03",
+  "title": "Sidewalk Potholes",
+  "subtitle": "New idea: Watch the dark '!' ellipses — potholes kick your tray",
+  "world": "nairobi_chai",
+  "drink": "chai",
+  "cup": "tumbler",
+  "fill": 0.85,
+  "lengthMeters": 46,
+  "baseSpeed": 1.0,
+  "starThresholds": [0.60, 0.80, 0.94],
+  "customer": "patient_mzee",
+  "events": [
+    {"at": 8.0, "type": "pothole", "dir": 1, "magnitude": 0.45},
+    {"at": 16.0, "type": "speed_bump", "magnitude": 0.50},
+    {"at": 24.0, "type": "pothole", "dir": -1, "magnitude": 0.55},
+    {"at": 34.0, "type": "pothole", "dir": 1, "magnitude": 0.55}
+  ]
+}

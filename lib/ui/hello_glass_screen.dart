@@ -9,6 +9,7 @@ import 'dev/debug_tilt_controls.dart';
 import 'dev/render_gallery_screen.dart';
 import 'dev/sim_lab_screen.dart';
 import 'dev/stage_gallery_screen.dart';
+import 'game_screen.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 
@@ -72,6 +73,20 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
     await controller.resumeFromNavigation();
   }
 
+  Future<void> _openPlayGame(
+    BuildContext context,
+    HelloGlassController controller,
+  ) async {
+    await controller.suspendForNavigation();
+    if (!context.mounted) {
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const GameScreen()),
+    );
+    await controller.resumeFromNavigation();
+  }
+
   Future<void> _openSettings(
     BuildContext context,
     HelloGlassController controller,
@@ -125,6 +140,8 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                             _HeaderBar(
                               controller: controller,
                               showDevButtons: showSimLabButton,
+                              onPlayGame: () =>
+                                  _openPlayGame(context, controller),
                               onOpenSimLab: () =>
                                   _openSimLab(context, controller),
                               onOpenRenderLab: () =>
@@ -166,6 +183,8 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                           _HeaderBar(
                             controller: controller,
                             showDevButtons: showSimLabButton,
+                            onPlayGame: () =>
+                                _openPlayGame(context, controller),
                             onOpenSimLab: () =>
                                 _openSimLab(context, controller),
                             onOpenRenderLab: () =>
@@ -208,6 +227,7 @@ class _HeaderBar extends StatelessWidget {
   const _HeaderBar({
     required this.controller,
     required this.showDevButtons,
+    required this.onPlayGame,
     required this.onOpenSimLab,
     required this.onOpenRenderLab,
     required this.onOpenStageLab,
@@ -216,6 +236,7 @@ class _HeaderBar extends StatelessWidget {
 
   final HelloGlassController controller;
   final bool showDevButtons;
+  final VoidCallback onPlayGame;
   final VoidCallback onOpenSimLab;
   final VoidCallback onOpenRenderLab;
   final VoidCallback onOpenStageLab;
@@ -286,6 +307,15 @@ class _HeaderBar extends StatelessWidget {
               spacing: AppSpacing.xs,
               runSpacing: AppSpacing.xs,
               children: <Widget>[
+                PressableButton(
+                  key: const Key('open_play_button'),
+                  label: 'Play Game',
+                  icon: Icons.play_circle_fill_rounded,
+                  variant: PressableButtonVariant.secondary,
+                  compact: true,
+                  semanticLabel: 'Play Levels 1 to 12',
+                  onPressed: onPlayGame,
+                ),
                 PressableButton(
                   key: const Key('open_settings_button'),
                   label: 'Settings',

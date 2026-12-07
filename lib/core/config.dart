@@ -428,3 +428,40 @@ abstract final class StageConfig {
   /// World walk duration used for scripted World 1 verification walks (seconds).
   static const double world1WalkDurationSeconds = 30.0;
 }
+
+/// Tunables for hazard telegraphs, physics impulses, level validation, and scoring.
+abstract final class LevelConfig {
+  /// Minimum guaranteed telegraph warning duration ahead of every hazard (seconds).
+  static const double minTelegraphLeadSeconds = 1.2;
+
+  /// Default telegraph lead distance (meters) ahead of hazards when unspecified.
+  static const double defaultTelegraphDistanceMeters = 3.0;
+
+  /// Minimum time separation between any two generated hazards (seconds).
+  static const double minHazardGapSeconds = 0.9;
+
+  /// Minimum time separation between two high-impulse generated hazards (seconds).
+  static const double minBigImpulseGapSeconds = 1.2;
+
+  /// Empty glass fill threshold triggering comedic spill failure.
+  static const double spillFailThreshold = 0.02;
+
+  /// Cumulative spill ratio (`< 0.5%`) awarding the Zero Spill bonus flag.
+  static const double zeroSpillMaxFraction = 0.005;
+
+  /// Duration Baraka rests tray cleanly when tapping a rest-stop table (seconds).
+  static const double restStopDurationSeconds = 1.0;
+
+  /// Alignment window around a rest-stop table center (meters) where tap engages.
+  static const double restStopAlignRadiusMeters = 1.6;
+
+  /// Base tip reward scalar before `percent^2 * (1 + streakBonus) * sipPenalty`.
+  static const double baseTipCoins = 100.0;
+
+  /// Bonus multiplier added per streak win, capped at 5 deliveries (`+0.75`).
+  static const double streakBonusPerLevel = 0.15;
+  static const double maxStreakBonus = 0.75;
+
+  /// Per sneaky sip multiplicative tip penalty (`0.72` per sip).
+  static const double sipTipPenaltyFactor = 0.72;
+}

@@ -1,0 +1,20 @@
+{
+  "id": "w1_l05",
+  "title": "Market Crowd",
+  "subtitle": "New idea: Spot approaching shoppers before their elbow shoves you",
+  "world": "nairobi_chai",
+  "drink": "honey_tea",
+  "cup": "mug",
+  "fill": 0.85,
+  "lengthMeters": 54,
+  "baseSpeed": 1.05,
+  "starThresholds": [0.60, 0.78, 0.92],
+  "customer": "hungry_kid",
+  "events": [
+    {"at": 9.0, "type": "shove", "dir": 1, "magnitude": 0.45},
+    {"at": 17.0, "type": "pothole", "dir": -1, "magnitude": 0.45},
+    {"at": 24.0, "type": "gust", "dir": -1, "magnitude": 0.42, "duration": 2.0},
+    {"at": 33.0, "type": "shove", "dir": -1, "magnitude": 0.52},
+    {"at": 43.0, "type": "speed_bump", "magnitude": 0.55}
+  ]
+}

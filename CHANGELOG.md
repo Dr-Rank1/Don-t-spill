@@ -2,6 +2,16 @@
 
 All notable changes to **Don't Spill** will be documented in this file.
 
+## [0.6.0] - 2026-12-07
+### Added
+- Implemented the pure-Dart 10-hazard catalog & 1D Perlin noise engine in `lib/sim/hazards.dart` (`HazardType`, `HazardEventSpec`, `HazardEngine`, `Perlin1D`): `pothole`, `speed_bump`, `stairs`, `gust`, `shove`, Matatu `brake`/`launch` (acting directly on liquid glass acceleration bypassing the tray), `wave_roll` (3–5 s sinusoidal swell), `monkey_ambush` (landing kick + 2 s Perlin tremor), `low_g_pulse` (gravity animated `0.35–1.4x`), distance fatigue `tremor`, and aligned 1 s `rest_stop` tables that reset fatigue, all with `>= 1.2 s` (`telegraphDistanceMeters`) advance warnings.
+- Tuned `LiquidSim` (`lib/sim/liquid_sim.dart`) with a `2.4 m/s^2` fizz jolt threshold so calm `1.0x` walking footsteps preserve carbonated Soda while sharp shocks and shakes still fizz cleanly.
+- Implemented data-driven level loading and strict validation in `lib/data/level_spec.dart` (`LevelSpec`, `LevelValidator`, `LevelCatalog`) supporting world/drink/cup/customer aliases, `starThresholds`, and explicit error messages.
+- Implemented gameplay orchestration in `lib/game/level_runner.dart` (`LevelRunner`: driving hazards, `HandModel`, `WalkCycle`, `LiquidSim`, `StageCamera`, mid-course checkpoints, spill-fail checks, pause, `< 1 s` restart/retry, and rest stops), `lib/game/scoring.dart` (`ScoringCalculator`: `finalPercent`, `steadiness`, `paceBonus`, `stars`, `< 0.5%` `isZeroSpill`, and `floor(base * percent^2 * (1 + streakBonus) * sipPenalty)` tips), and `lib/game/level_generator.dart` (seeded Endless & Daily generator enforcing `>= 0.9 s` hazard spacing, `>= 1.2 s` big-impulse gaps, and gradual hazard unlocks).
+- Authored all 12 campaign levels across `assets/worlds` (`assets/levels/w1_l01.json..w1_l06.json` teaching walk, speed bump, pothole, gust, shove, and boss `"Mama Mboga's Rush Hour"`, plus `assets/levels/w2_l01.json..w2_l06.json` featuring Matatu `brake`/`launch`, rumble `stairs`, crosswinds, fatigue `rest_stop`, and boss `"Pothole Highway"`).
+- Built procedural telegraph overlays (`lib/render/hazard_painter.dart`) and the playable `GameScreen` (`lib/ui/game_screen.dart`, reachable via **Play Game** on `HelloGlassScreen`) supporting keyboard tilt, debug sliders, Bot toggle, Endless/Daily shifts, instant `< 1 s` Retry, Checkpoint recovery, and end-of-level result card.
+- Added unit, schema validation, scoring, procedural generator, and full 12-level Bot difficulty validation (`Expert` 3 stars & `Average >= 1` star on every level) in `test/sim/hazards_test.dart`, `test/data/level_spec_test.dart`, and `test/game/level_gameplay_test.dart` (`83/83` passing), and verified Levels 1–12 end-to-end in Chrome.
+
 ## [0.5.0] - 2026-12-07
 ### Added
 - Created world data definitions for all 6 chapters under `assets/worlds/` (`mama_chai_stall.json` polished for World 1, plus `matatu_ride.json`, `harambee_wedding.json`, `lamu_dhow.json`, `mara_sundowner.json`, `orbit_cafe.json`) and registered `assets/worlds/` in `pubspec.yaml`.

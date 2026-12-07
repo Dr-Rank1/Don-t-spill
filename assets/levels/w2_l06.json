@@ -1,0 +1,24 @@
+{
+  "id": "w2_l06",
+  "title": "Pothole Highway",
+  "subtitle": "World 2 Boss: Brakes, launches, potholes, gusts & conductor shoves",
+  "world": "matatu_ride",
+  "drink": "soda",
+  "cup": "tall_glass",
+  "fill": 0.84,
+  "lengthMeters": 64,
+  "baseSpeed": 1.10,
+  "starThresholds": [0.60, 0.78, 0.90],
+  "customer": "impatient_boda",
+  "fatigueStrength": 0.45,
+  "isBoss": true,
+  "events": [
+    {"at": 8.0, "type": "brake", "magnitude": 0.62, "duration": 1.35},
+    {"at": 15.0, "type": "pothole", "dir": 1, "magnitude": 0.55},
+    {"at": 22.0, "type": "launch", "magnitude": 0.62, "duration": 1.35},
+    {"at": 31.0, "type": "rest_stop", "magnitude": 0.0},
+    {"at": 37.0, "type": "gust", "dir": -1, "magnitude": 0.50, "duration": 2.0},
+    {"at": 45.0, "type": "shove", "dir": -1, "magnitude": 0.50},
+    {"at": 52.0, "type": "pothole", "dir": 1, "magnitude": 0.56}
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "w2_l03",
+  "title": "Rumble Strips",
+  "subtitle": "New idea: Rapid cadence jolts test grip between Ngong stops",
+  "world": "matatu_ride",
+  "drink": "water",
+  "cup": "paper_cup",
+  "fill": 0.85,
+  "lengthMeters": 52,
+  "baseSpeed": 1.05,
+  "starThresholds": [0.60, 0.78, 0.92],
+  "customer": "hungry_kid",
+  "events": [
+    {"at": 9.0, "type": "stairs", "magnitude": 0.45, "duration": 1.4},
+    {"at": 20.0, "type": "brake", "magnitude": 0.55, "duration": 1.3},
+    {"at": 30.0, "type": "speed_bump", "magnitude": 0.55},
+    {"at": 39.0, "type": "launch", "magnitude": 0.58, "duration": 1.35}
+  ]
+}

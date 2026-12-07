@@ -1,0 +1,18 @@
+{
+  "id": "w1_l02",
+  "title": "Curb Hop",
+  "subtitle": "New idea: Smooth speed bumps nudge the glass up and forward",
+  "world": "nairobi_chai",
+  "drink": "chai",
+  "cup": "tumbler",
+  "fill": 0.85,
+  "lengthMeters": 38,
+  "baseSpeed": 1.0,
+  "starThresholds": [0.60, 0.80, 0.95],
+  "customer": "patient_mzee",
+  "events": [
+    {"at": 9.0, "type": "speed_bump", "magnitude": 0.45},
+    {"at": 19.0, "type": "speed_bump", "magnitude": 0.55},
+    {"at": 29.0, "type": "speed_bump", "magnitude": 0.60}
+  ]
+}
