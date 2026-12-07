@@ -323,11 +323,15 @@ class _PressableButtonState extends State<PressableButton>
                       ),
                       const SizedBox(width: AppSpacing.xs),
                     ],
-                    Text(
-                      widget.label,
-                      style: AppTypography.button.copyWith(
-                        color: colors.foreground,
-                        fontSize: widget.compact ? 13 : 14,
+                    Flexible(
+                      child: Text(
+                        widget.label,
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                        style: AppTypography.button.copyWith(
+                          color: colors.foreground,
+                          fontSize: widget.compact ? 13 : 14,
+                        ),
                       ),
                     ),
                   ],

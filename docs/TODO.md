@@ -3,9 +3,9 @@
 Items intentionally deferred from Milestone 1 so there are no silent placeholders:
 
 ## Simulation (`lib/sim/`)
-- [ ] Implement 1D shallow-water / multi-mode slosh physics solver driven by tray roll acceleration and walking acceleration.
-- [ ] Add rim overflow calculation, drop-loss tracking (`0–100%`), and droplet particle emission.
-- [ ] Add hazard force impulses (potholes, matatu brakes, wind gusts, wave deck roll, low-gravity pulses).
+- [x] Implement pure-Dart 1D shallow-water slosh physics solver (`LiquidSim`) driven by tray roll angle, linear acceleration, and dispersion factor `kappa = tanh(pi*H/L) / (pi*H/L)`.
+- [x] Add rim overflow calculation, `totalSpilled`, `SpillEvent` pooling, foam growth/decay, and fizzy foam-over.
+- [ ] Add gameplay hazard force impulses (potholes, matatu brakes, wind gusts, wave deck roll, low-gravity pulses) and level/world integration.
 
 ## Rendering & Shaders (`lib/render/`, `shaders/`)
 - [ ] Write GLSL fragment shader for clip-worthy liquid meniscus, refraction highlight, and foam cap.

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -5,6 +6,7 @@ import '../core/config.dart';
 import '../game/hello_glass_controller.dart';
 import '../render/glass_painter.dart';
 import 'dev/debug_tilt_controls.dart';
+import 'dev/sim_lab_screen.dart';
 import 'theme.dart';
 
 /// Initial calibration screen drawing a tilting glass outline and live telemetry.
@@ -25,9 +27,24 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
     super.dispose();
   }
 
+  Future<void> _openSimLab(
+    BuildContext context,
+    HelloGlassController controller,
+  ) async {
+    await controller.suspendForNavigation();
+    if (!context.mounted) {
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const SimLabScreen()),
+    );
+    await controller.resumeFromNavigation();
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = context.read<HelloGlassController>();
+    final showSimLabButton = kDebugMode || controller.isDebugSource;
 
     return KeyboardListener(
       focusNode: _keyboardFocusNode,
@@ -63,7 +80,12 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
-                            _HeaderBar(controller: controller),
+                            _HeaderBar(
+                              controller: controller,
+                              showSimLabButton: showSimLabButton,
+                              onOpenSimLab: () =>
+                                  _openSimLab(context, controller),
+                            ),
                             const SizedBox(height: AppSpacing.xs),
                             _StatusBanner(controller: controller),
                             SizedBox(
@@ -93,7 +115,12 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
-                          _HeaderBar(controller: controller),
+                          _HeaderBar(
+                            controller: controller,
+                            showSimLabButton: showSimLabButton,
+                            onOpenSimLab: () =>
+                                _openSimLab(context, controller),
+                          ),
                           const SizedBox(height: AppSpacing.sm),
                           _StatusBanner(controller: controller),
                           Expanded(
@@ -124,63 +151,90 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
 }
 
 class _HeaderBar extends StatelessWidget {
-  const _HeaderBar({required this.controller});
+  const _HeaderBar({
+    required this.controller,
+    required this.showSimLabButton,
+    required this.onOpenSimLab,
+  });
 
   final HelloGlassController controller;
+  final bool showSimLabButton;
+  final VoidCallback onOpenSimLab;
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  const Text(
-                    AppConfig.appTitle,
-                    style: AppTypography.displayTitle,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: AppSpacing.sm,
-                    runSpacing: 4,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      const Text('Hello Glass', style: AppTypography.body),
-                      _SourceBadge(isDebug: controller.isDebugSource),
+                      const Text(
+                        AppConfig.appTitle,
+                        style: AppTypography.displayTitle,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpacing.sm,
+                        runSpacing: 4,
+                        children: <Widget>[
+                          const Text('Hello Glass', style: AppTypography.body),
+                          _SourceBadge(isDebug: controller.isDebugSource),
+                        ],
+                      ),
                     ],
                   ),
-                ],
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                PressableButton(
+                  label: controller.isSlowMo ? '0.35x' : '1.0x',
+                  icon: Icons.speed_rounded,
+                  variant: controller.isSlowMo
+                      ? PressableButtonVariant.secondary
+                      : PressableButtonVariant.neutral,
+                  compact: true,
+                  semanticLabel: 'Toggle slow motion',
+                  onPressed: controller.toggleSlowMo,
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                PressableButton(
+                  label: controller.isPaused ? 'Play' : 'Pause',
+                  icon: controller.isPaused
+                      ? Icons.play_arrow_rounded
+                      : Icons.pause_rounded,
+                  variant: controller.isPaused
+                      ? PressableButtonVariant.primary
+                      : PressableButtonVariant.neutral,
+                  compact: true,
+                  onPressed: controller.togglePause,
+                ),
+              ],
+            ),
+            if (showSimLabButton) ...<Widget>[
+              const SizedBox(height: AppSpacing.xs),
+              Align(
+                alignment: Alignment.centerRight,
+                child: PressableButton(
+                  key: const Key('open_sim_lab_button'),
+                  label: 'Sim Lab',
+                  icon: Icons.science_rounded,
+                  variant: PressableButtonVariant.secondary,
+                  compact: true,
+                  semanticLabel: 'Open Sim Lab',
+                  onPressed: onOpenSimLab,
+                ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            PressableButton(
-              label: controller.isSlowMo ? '0.35x' : '1.0x',
-              icon: Icons.speed_rounded,
-              variant: controller.isSlowMo
-                  ? PressableButtonVariant.secondary
-                  : PressableButtonVariant.neutral,
-              compact: true,
-              semanticLabel: 'Toggle slow motion',
-              onPressed: controller.toggleSlowMo,
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            PressableButton(
-              label: controller.isPaused ? 'Play' : 'Pause',
-              icon: controller.isPaused
-                  ? Icons.play_arrow_rounded
-                  : Icons.pause_rounded,
-              variant: controller.isPaused
-                  ? PressableButtonVariant.primary
-                  : PressableButtonVariant.neutral,
-              compact: true,
-              onPressed: controller.togglePause,
-            ),
+            ],
           ],
         );
       },

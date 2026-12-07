@@ -139,6 +139,32 @@ void main() {
         }
         await tester.sendKeyUpEvent(LogicalKeyboardKey.keyD);
         expect(controller.renderRollRad, greaterThan(0.15));
+
+        // Navigate to Sim Lab from the debug button on Hello Glass.
+        await tester.tap(find.byKey(const Key('open_sim_lab_button')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(find.byKey(const Key('sim_lab_title')), findsOneWidget);
+        expect(find.byKey(const Key('sim_lab_canvas')), findsOneWidget);
+        expect(find.byKey(const Key('sim_bump_button')), findsOneWidget);
+        expect(find.byKey(const Key('sim_shove_button')), findsOneWidget);
+
+        // Select Soda and trigger Bump + Shove cleanly.
+        await tester.tap(find.text('Soda'));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('sim_bump_button')));
+        await tester.tap(find.byKey(const Key('sim_shove_button')));
+        for (var i = 0; i < 15; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(find.byKey(const Key('sim_metric_period')), findsOneWidget);
+
+        // Return to Hello Glass screen cleanly.
+        await tester.tap(find.text('Back'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('Hello Glass'), findsOneWidget);
       },
     );
   });

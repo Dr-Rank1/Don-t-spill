@@ -1,0 +1,272 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../core/config.dart';
+import '../game/sim_lab_controller.dart';
+import '../ui/theme.dart';
+
+/// Draws the 1D shallow-water height-field as a plain polyline inside a
+/// tilted glass outline, plus foam layer and spilled droplets.
+class SimLabPainter extends CustomPainter {
+  /// Creates a Sim Lab height-field painter driven by [controller] repaints.
+  SimLabPainter({required this.controller}) : super(repaint: controller);
+
+  /// Controller providing interpolated column heights, foam, and droplets.
+  final SimLabController controller;
+
+  final Path _glassPath = Path();
+  final Path _liquidFillPath = Path();
+  final Path _surfaceLinePath = Path();
+  final Path _foamFillPath = Path();
+  final Path _foamLinePath = Path();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final unit = math.min(size.width, size.height);
+    final pivot = Offset(size.width * 0.5, size.height * 0.78);
+
+    // Map physical glass meters to pixels cleanly regardless of tuned size.
+    final pxPerMeter = (unit * 0.62) / math.max(0.08, controller.rimHeightMeters);
+    final glassWidthPx = controller.widthMeters * pxPerMeter;
+    final glassHeightPx = controller.rimHeightMeters * pxPerMeter;
+    final halfWidthPx = glassWidthPx * 0.5;
+    final rollRad = controller.renderRollRad;
+
+    _paintHorizon(canvas, size, pivot);
+
+    canvas.save();
+    canvas.translate(pivot.dx, pivot.dy);
+    canvas.rotate(rollRad);
+
+    _paintRimTicks(canvas, halfWidthPx, glassHeightPx);
+    _paintLiquidAndFoam(
+      canvas: canvas,
+      halfWidthPx: halfWidthPx,
+      glassWidthPx: glassWidthPx,
+      pxPerMeter: pxPerMeter,
+    );
+    _paintGlassOutline(canvas, halfWidthPx, glassHeightPx);
+    _paintTrayBase(canvas, halfWidthPx);
+
+    canvas.restore();
+
+    _paintDroplets(canvas, pivot, pxPerMeter);
+  }
+
+  void _paintHorizon(Canvas canvas, Size size, Offset pivot) {
+    final guidePaint = Paint()
+      ..color = AppColors.outlineMuted
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+    final span = size.width * 0.42;
+    canvas.drawLine(
+      Offset(pivot.dx - span, pivot.dy),
+      Offset(pivot.dx + span, pivot.dy),
+      guidePaint,
+    );
+  }
+
+  void _paintRimTicks(Canvas canvas, double halfWidthPx, double glassHeightPx) {
+    final tickPaint = Paint()
+      ..color = AppColors.outlineMuted
+      ..strokeWidth = 1.5;
+
+    // 50% and 85% reference level marks inside the glass walls.
+    for (final frac in const <double>[0.5, 0.85]) {
+      final y = -glassHeightPx * frac;
+      canvas.drawLine(
+        Offset(-halfWidthPx + 4, y),
+        Offset(halfWidthPx - 4, y),
+        tickPaint,
+      );
+    }
+  }
+
+  void _paintLiquidAndFoam({
+    required Canvas canvas,
+    required double halfWidthPx,
+    required double glassWidthPx,
+    required double pxPerMeter,
+  }) {
+    final heights = controller.renderHeights;
+    final foam = controller.renderFoam;
+    final n = heights.length;
+    if (n < 2) {
+      return;
+    }
+
+    final dxPx = glassWidthPx / n;
+    final colors = controller.spec.colorStops;
+    final topColor = Color(colors.first);
+    final bottomColor = Color(colors.last);
+
+    _liquidFillPath.reset();
+    _surfaceLinePath.reset();
+    _foamFillPath.reset();
+    _foamLinePath.reset();
+
+    var hasFoam = false;
+    final firstX = -halfWidthPx + dxPx * 0.5;
+    final firstY = -heights[0] * pxPerMeter;
+
+    _liquidFillPath.moveTo(-halfWidthPx, 0.0);
+    _liquidFillPath.lineTo(-halfWidthPx, firstY);
+    _surfaceLinePath.moveTo(-halfWidthPx, firstY);
+
+    final firstFoamY = -(heights[0] + foam[0]) * pxPerMeter;
+    if (foam[0] > 0.0003) {
+      hasFoam = true;
+    }
+    _foamFillPath.moveTo(-halfWidthPx, firstY);
+    _foamFillPath.lineTo(-halfWidthPx, firstFoamY);
+    _foamLinePath.moveTo(-halfWidthPx, firstFoamY);
+
+    for (var i = 0; i < n; i++) {
+      final x = firstX + i * dxPx;
+      final y = -heights[i] * pxPerMeter;
+      final fy = -(heights[i] + foam[i]) * pxPerMeter;
+      if (foam[i] > 0.0003) {
+        hasFoam = true;
+      }
+      _liquidFillPath.lineTo(x, y);
+      _surfaceLinePath.lineTo(x, y);
+      _foamFillPath.lineTo(x, fy);
+      _foamLinePath.lineTo(x, fy);
+    }
+
+    final lastY = -heights[n - 1] * pxPerMeter;
+    final lastFoamY = -(heights[n - 1] + foam[n - 1]) * pxPerMeter;
+
+    _liquidFillPath.lineTo(halfWidthPx, lastY);
+    _liquidFillPath.lineTo(halfWidthPx, 0.0);
+    _liquidFillPath.close();
+
+    _surfaceLinePath.lineTo(halfWidthPx, lastY);
+
+    _foamFillPath.lineTo(halfWidthPx, lastFoamY);
+    _foamFillPath.lineTo(halfWidthPx, lastY);
+    for (var i = n - 1; i >= 0; i--) {
+      final x = firstX + i * dxPx;
+      final y = -heights[i] * pxPerMeter;
+      _foamFillPath.lineTo(x, y);
+    }
+    _foamFillPath.close();
+    _foamLinePath.lineTo(halfWidthPx, lastFoamY);
+
+    final liquidBounds = Rect.fromLTRB(
+      -halfWidthPx,
+      -controller.rimHeightMeters * pxPerMeter,
+      halfWidthPx,
+      0.0,
+    );
+    final fillPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: <Color>[
+          topColor.withValues(alpha: 0.72),
+          bottomColor.withValues(alpha: 0.88),
+        ],
+      ).createShader(liquidBounds)
+      ..style = PaintingStyle.fill;
+    canvas.drawPath(_liquidFillPath, fillPaint);
+
+    if (hasFoam) {
+      final foamFillPaint = Paint()
+        ..color = AppColors.cardWhite.withValues(alpha: 0.85)
+        ..style = PaintingStyle.fill;
+      canvas.drawPath(_foamFillPath, foamFillPaint);
+
+      final foamLinePaint = Paint()
+        ..color = AppColors.ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..strokeJoin = StrokeJoin.round;
+      canvas.drawPath(_foamLinePath, foamLinePaint);
+    }
+
+    // Plain crisp surface height-field polyline (core Sim Lab requirement).
+    final polylinePaint = Paint()
+      ..color = AppColors.ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.0
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(_surfaceLinePath, polylinePaint);
+
+    // Subtle node dots so column discretization (12..48) is readable.
+    final nodePaint = Paint()
+      ..color = bottomColor
+      ..style = PaintingStyle.fill;
+    for (var i = 0; i < n; i++) {
+      canvas.drawCircle(
+        Offset(firstX + i * dxPx, -heights[i] * pxPerMeter),
+        2.2,
+        nodePaint,
+      );
+    }
+  }
+
+  void _paintGlassOutline(
+    Canvas canvas,
+    double halfWidthPx,
+    double glassHeightPx,
+  ) {
+    _glassPath.reset();
+    _glassPath.moveTo(-halfWidthPx, -glassHeightPx);
+    _glassPath.lineTo(-halfWidthPx, 0.0);
+    _glassPath.lineTo(halfWidthPx, 0.0);
+    _glassPath.lineTo(halfWidthPx, -glassHeightPx);
+
+    final glassStroke = Paint()
+      ..color = AppColors.ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = GlassPreviewConfig.outlineWidth
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(_glassPath, glassStroke);
+  }
+
+  void _paintTrayBase(Canvas canvas, double halfWidthPx) {
+    final trayHalf = halfWidthPx + 24.0;
+    final trayRect = RRect.fromRectAndRadius(
+      Rect.fromLTRB(-trayHalf, 2.0, trayHalf, 15.0),
+      const Radius.circular(7.0),
+    );
+    final isDanger = controller.sim.nearRimRatio >= 0.94;
+    final trayFill = Paint()
+      ..color = isDanger ? AppColors.coralAlert : AppColors.coastalTeal;
+    final trayStroke = Paint()
+      ..color = AppColors.ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5;
+    canvas.drawRRect(trayRect, trayFill);
+    canvas.drawRRect(trayRect, trayStroke);
+  }
+
+  void _paintDroplets(Canvas canvas, Offset pivot, double pxPerMeter) {
+    final dropFill = Paint()..color = Color(controller.spec.colorStops.first);
+    final dropStroke = Paint()
+      ..color = AppColors.ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+
+    for (final d in controller.droplets) {
+      if (!d.active) {
+        continue;
+      }
+      final pos = Offset(
+        pivot.dx + d.xMeters * pxPerMeter,
+        pivot.dy - d.yMeters * pxPerMeter,
+      );
+      canvas.drawCircle(pos, d.radiusPx, dropFill);
+      canvas.drawCircle(pos, d.radiusPx, dropStroke);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant SimLabPainter oldDelegate) {
+    return oldDelegate.controller != controller;
+  }
+}

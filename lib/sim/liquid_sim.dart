@@ -1,0 +1,636 @@
+/// Pure-Dart 1D shallow-water liquid simulation across the glass interior.
+///
+/// Zero Flutter imports and zero heap allocations inside [LiquidSim.step].
+library;
+
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import '../core/config.dart';
+import 'liquid_spec.dart';
+
+/// Which side of the glass rim a spill exited from.
+enum SpillSide { left, right }
+
+/// Pooled spill event emitted when liquid or foam-over crosses the glass rim.
+class SpillEvent {
+  SpillEvent._empty()
+    : x = 0.0,
+      side = SpillSide.left,
+      volume = 0.0,
+      velocity = 0.0;
+
+  /// Normalized horizontal coordinate in `[0, 1]` across glass interior width.
+  double x;
+
+  /// Which rim side the spill exited toward.
+  SpillSide side;
+
+  /// Volume per unit depth lost in this event (`height * dx`).
+  double volume;
+
+  /// Outward speed magnitude (m/s) for droplet particle spawning.
+  double velocity;
+
+  void _set({
+    required double x,
+    required SpillSide side,
+    required double volume,
+    required double velocity,
+  }) {
+    this.x = x;
+    this.side = side;
+    this.volume = volume;
+    this.velocity = velocity;
+  }
+}
+
+/// Deterministic 1D staggered-grid shallow-water simulation with foam & spill.
+class LiquidSim {
+  /// Creates a shallow-water liquid simulation for [spec].
+  LiquidSim({
+    LiquidSpec spec = LiquidSpec.water,
+    int columns = LiquidSimConfig.defaultColumns,
+    double widthMeters = LiquidSimConfig.defaultWidthMeters,
+    double rimHeightMeters = LiquidSimConfig.defaultRimHeightMeters,
+    double initialFillFraction = LiquidSimConfig.defaultInitialFillFraction,
+    double? damping,
+    double? viscosity,
+    double? foamGain,
+    double? foamDecay,
+    double? fizz,
+  }) : assert(
+         columns >= LiquidSimConfig.minColumns &&
+             columns <= LiquidSimConfig.maxColumns,
+         'columns must be between ${LiquidSimConfig.minColumns} and '
+         '${LiquidSimConfig.maxColumns}',
+       ),
+       assert(widthMeters > 0.0, 'widthMeters must be positive'),
+       assert(rimHeightMeters > 0.0, 'rimHeightMeters must be positive'),
+       assert(
+         initialFillFraction >= 0.0 && initialFillFraction <= 1.0,
+         'initialFillFraction must be in [0, 1]',
+       ),
+       _spec = spec,
+       columns = columns,
+       widthMeters = widthMeters,
+       rimHeightMeters = rimHeightMeters,
+       initialFillFraction = initialFillFraction,
+       dx = widthMeters / columns,
+       rimVolume = widthMeters * rimHeightMeters,
+       initialVolume = widthMeters * rimHeightMeters * initialFillFraction,
+       _damping = damping ?? spec.damping,
+       _viscosity = viscosity ?? spec.viscosity,
+       _foamGain = foamGain ?? spec.foamGain,
+       _foamDecay = foamDecay ?? spec.foamDecay,
+       _fizz = fizz ?? spec.fizz,
+       _h = Float64List(columns),
+       _u = Float64List(columns + 1),
+       _uNext = Float64List(columns + 1),
+       _uPrev = Float64List(columns + 1),
+       _flux = Float64List(columns + 1),
+       _foam = Float64List(columns),
+       _foamNext = Float64List(columns),
+       _spillSlots = List<SpillEvent>.generate(
+         math.max(LiquidSimConfig.maxSpillEventsPerStep, columns),
+         (_) => SpillEvent._empty(),
+         growable: false,
+       ) {
+    reset();
+  }
+
+  /// Active liquid preset metadata.
+  final LiquidSpec _spec;
+
+  /// Number of fluid columns (`12..48`, default `24`).
+  final int columns;
+
+  /// Glass interior width `L` in meters.
+  final double widthMeters;
+
+  /// Glass interior wall height in meters.
+  final double rimHeightMeters;
+
+  /// Initial liquid fill fraction of [rimVolume].
+  final double initialFillFraction;
+
+  /// Spatial step `L / columns` in meters.
+  final double dx;
+
+  /// Total interior capacity `widthMeters * rimHeightMeters`.
+  final double rimVolume;
+
+  /// Starting liquid volume `rimVolume * initialFillFraction`.
+  final double initialVolume;
+
+  final Float64List _h;
+  final Float64List _u;
+  final Float64List _uNext;
+  final Float64List _uPrev;
+  final Float64List _flux;
+  final Float64List _foam;
+  final Float64List _foamNext;
+  final List<SpillEvent> _spillSlots;
+
+  double _damping;
+  double _viscosity;
+  double _foamGain;
+  double _foamDecay;
+  double _fizz;
+
+  double _totalSpilled = 0.0;
+  double _sloshEnergy = 0.0;
+  double _nearRimRatio = 0.0;
+  double _liquidVolume = 0.0;
+  double _meanHeight = 0.0;
+  double _prevGy = -LiquidSimConfig.earthGravity * LiquidSimConfig.defaultGScale;
+  bool _hasPrevGy = false;
+  int _spillEventCount = 0;
+
+  /// Active [LiquidSpec].
+  LiquidSpec get spec => _spec;
+
+  /// Read-only view of column heights in meters (`length == columns`).
+  Float64List get heights => _h;
+
+  /// Read-only view of face velocities in m/s (`length == columns + 1`).
+  Float64List get velocities => _u;
+
+  /// Read-only view of per-column foam thickness in meters (`length == columns`).
+  Float64List get foam => _foam;
+
+  /// Cumulative spilled liquid volume (monotonically non-decreasing).
+  double get totalSpilled => _totalSpilled;
+
+  /// Current liquid volume inside the glass.
+  double get liquidVolume => _liquidVolume;
+
+  /// Current mean liquid depth `H` in meters.
+  double get meanDepth => _meanHeight;
+
+  /// Remaining liquid fraction in `[0, 1]` relative to [initialVolume].
+  double get remainingFraction {
+    if (initialVolume <= 0.0) {
+      return 0.0;
+    }
+    return (_liquidVolume / initialVolume).clamp(0.0, 1.0);
+  }
+
+  /// Normalized slosh wave energy (kinetic + potential deviation) in `[0, 1]`.
+  double get sloshEnergy => _sloshEnergy;
+
+  /// Ratio in `[0, 1]` of the highest wall column to [rimHeightMeters].
+  double get nearRimRatio => _nearRimRatio;
+
+  /// Number of pooled spill events produced during the latest [step] call.
+  int get spillEventCount => _spillEventCount;
+
+  /// Accesses pooled spill event `index` in `[0, spillEventCount)`.
+  SpillEvent spillEventAt(int index) => _spillSlots[index];
+
+  /// Velocity damping rate (`1/s`).
+  double get damping => _damping;
+  set damping(double value) => _damping = math.max(0.0, value);
+
+  /// Kinematic viscosity diffusion (`m^2/s`).
+  double get viscosity => _viscosity;
+  set viscosity(double value) => _viscosity = math.max(0.0, value);
+
+  /// Foam generation multiplier.
+  double get foamGain => _foamGain;
+  set foamGain(double value) => _foamGain = math.max(0.0, value);
+
+  /// Foam decay rate (`1/s`).
+  double get foamDecay => _foamDecay;
+  set foamDecay(double value) => _foamDecay = math.max(0.0, value);
+
+  /// Carbonation factor in `[0, 1]`.
+  double get fizz => _fizz;
+  set fizz(double value) => _fizz = value.clamp(0.0, 1.0);
+
+  /// Resets the fluid columns to flat equilibrium at [initialFillFraction].
+  void reset() {
+    final initialHeight = rimHeightMeters * initialFillFraction;
+    for (var i = 0; i < columns; i++) {
+      _h[i] = initialHeight;
+      _foam[i] = 0.0;
+      _foamNext[i] = 0.0;
+    }
+    for (var k = 0; k <= columns; k++) {
+      _u[k] = 0.0;
+      _uNext[k] = 0.0;
+      _uPrev[k] = 0.0;
+      _flux[k] = 0.0;
+    }
+    _totalSpilled = 0.0;
+    _sloshEnergy = 0.0;
+    _liquidVolume = initialVolume;
+    _meanHeight = initialHeight;
+    _nearRimRatio = initialFillFraction.clamp(0.0, 1.0);
+    _hasPrevGy = false;
+    _spillEventCount = 0;
+  }
+
+  /// Sets custom column heights directly (for wave/mode unit tests) and syncs metrics.
+  void setColumnHeightsForTest(List<double> newHeights) {
+    assert(newHeights.length == columns);
+    var sum = 0.0;
+    for (var i = 0; i < columns; i++) {
+      final hVal = math.max(0.0, newHeights[i]);
+      _h[i] = hVal;
+      sum += hVal;
+    }
+    _liquidVolume = sum * dx;
+    _meanHeight = sum / columns;
+    _nearRimRatio =
+        (math.max(_h[0], _h[columns - 1]) / rimHeightMeters).clamp(0.0, 1.0);
+  }
+
+  /// Computes theoretical first-mode sloshing period `2*pi / omega` (seconds).
+  ///
+  /// Uses `omega^2 = (pi * g / L) * tanh(pi * H / L)` with `g = 9.81 * gScale`.
+  double theoreticalFirstModePeriodSeconds({
+    double gScale = LiquidSimConfig.defaultGScale,
+    double? depthMeters,
+  }) {
+    final g = LiquidSimConfig.earthGravity * math.max(1e-4, gScale);
+    final depth = math.max(1e-5, depthMeters ?? _meanHeight);
+    final x = math.pi * depth / widthMeters;
+    final omegaSq = (math.pi * g / widthMeters) * _tanh(x);
+    if (omegaSq <= 0.0) {
+      return double.infinity;
+    }
+    return (2.0 * math.pi) / math.sqrt(omegaSq);
+  }
+
+  /// Advances the shallow-water simulation by [dt] seconds with zero allocations.
+  ///
+  /// - [trayAngle]: clockwise roll angle in radians (positive = right edge down).
+  /// - [glassAccelX]: horizontal linear acceleration of the glass (`+x` right).
+  /// - [glassAccelY]: vertical linear acceleration of the glass (`+y` up).
+  /// - [gScale]: dimensionless gravity scale (defaults to `0.15`).
+  void step({
+    required double dt,
+    double trayAngle = 0.0,
+    double glassAccelX = 0.0,
+    double glassAccelY = 0.0,
+    double gScale = LiquidSimConfig.defaultGScale,
+  }) {
+    _spillEventCount = 0;
+    if (!dt.isFinite || dt <= 0.0) {
+      return;
+    }
+
+    final safeAngle = trayAngle.isFinite ? trayAngle : 0.0;
+    final safeAx = glassAccelX.isFinite ? glassAccelX : 0.0;
+    final safeAy = glassAccelY.isFinite ? glassAccelY : 0.0;
+    final safeGScale = (gScale.isFinite ? gScale : LiquidSimConfig.defaultGScale)
+        .clamp(LiquidSimConfig.minGScale, LiquidSimConfig.maxGScale);
+
+    // World gravity in glass-axis-aligned frame (+x right, +y up): (0, -g).
+    // Rotating world gravity into the clockwise-tilted glass frame (+angle = right down)
+    // yields (+g * sin(angle), -g * cos(angle)), minus glass linear acceleration.
+    final worldG = LiquidSimConfig.earthGravity * safeGScale;
+    final sinT = math.sin(safeAngle);
+    final cosT = math.cos(safeAngle);
+    final gx = worldG * sinT - safeAx;
+    final gy = -worldG * cosT - safeAy;
+    final absGy = gy.abs();
+
+    final verticalJoltMag = _hasPrevGy ? (gy - _prevGy).abs() : 0.0;
+    _prevGy = gy;
+    _hasPrevGy = true;
+
+    // Mean depth & max depth for dispersion factor kappa and CFL substepping.
+    var sumH = 0.0;
+    var hMax = 0.0;
+    for (var i = 0; i < columns; i++) {
+      final hi = _h[i];
+      sumH += hi;
+      if (hi > hMax) {
+        hMax = hi;
+      }
+    }
+    final meanH = sumH / columns;
+    final kappa = _computeKappa(math.pi * meanH / widthMeters);
+
+    // Find max velocity for advective CFL guard alongside gravity wave speed.
+    var uMax = 0.0;
+    for (var k = 1; k < columns; k++) {
+      final uk = _u[k].abs();
+      if (uk > uMax) {
+        uMax = uk;
+      }
+    }
+
+    final waveSpeed = math.sqrt(
+      kappa * absGy * math.max(hMax, LiquidSimConfig.dryHeightEpsilon),
+    );
+    final cflSpeed = math.max(waveSpeed, uMax);
+    var substeps = 1;
+    if (cflSpeed > 1e-6) {
+      final cflDt = (0.5 * dx) / cflSpeed;
+      if (dt > cflDt) {
+        substeps = (dt / cflDt).ceil();
+      }
+    }
+    if (substeps > LiquidSimConfig.maxInternalSubsteps) {
+      substeps = LiquidSimConfig.maxInternalSubsteps;
+    }
+
+    final dtSub = dt / substeps;
+    final dtOverDx = dtSub / dx;
+    final maxVel =
+        LiquidSimConfig.maxVelocityWaveMultiplier *
+        math.sqrt(math.max(0.25, absGy) * rimHeightMeters);
+    final viscAlpha = math.min(0.25, _viscosity * dtSub / (dx * dx));
+    final foamDecayFactor = math.exp(-_foamDecay * dtSub);
+    final joltFoamPerSubstep =
+        _fizz *
+        _foamGain *
+        (verticalJoltMag / substeps) *
+        LiquidSimConfig.foamVerticalJoltScale;
+    final maxFoam = rimHeightMeters * LiquidSimConfig.maxFoamHeightFraction;
+
+    for (var stepIdx = 0; stepIdx < substeps; stepIdx++) {
+      _stepSubstep(
+        dtSub: dtSub,
+        dtOverDx: dtOverDx,
+        gx: gx,
+        absGy: absGy,
+        kappa: kappa,
+        maxVel: maxVel,
+        viscAlpha: viscAlpha,
+        foamDecayFactor: foamDecayFactor,
+        joltFoamPerSubstep: joltFoamPerSubstep,
+        maxFoam: maxFoam,
+      );
+    }
+
+    _updateMetrics(absGy: absGy, refGravity: math.max(0.1, worldG));
+  }
+
+  void _stepSubstep({
+    required double dtSub,
+    required double dtOverDx,
+    required double gx,
+    required double absGy,
+    required double kappa,
+    required double maxVel,
+    required double viscAlpha,
+    required double foamDecayFactor,
+    required double joltFoamPerSubstep,
+    required double maxFoam,
+  }) {
+    // 1. Snapshot previous face velocities for turbulence foam calculation.
+    for (var k = 0; k <= columns; k++) {
+      _uPrev[k] = _u[k];
+    }
+
+    // 2. Semi-implicit momentum update at interior faces (end walls 0 & N stay 0).
+    _uNext[0] = 0.0;
+    _uNext[columns] = 0.0;
+    final dampDenom = 1.0 + _damping * dtSub;
+
+    for (var k = 1; k < columns; k++) {
+      final hLeft = _h[k - 1];
+      final hRight = _h[k];
+      if (hLeft <= LiquidSimConfig.dryHeightEpsilon &&
+          hRight <= LiquidSimConfig.dryHeightEpsilon) {
+        _uNext[k] = 0.0;
+        continue;
+      }
+
+      final gradH = (hRight - hLeft) / dx;
+      final accel = kappa * (gx - absGy * gradH);
+      var nextVel = (_u[k] + dtSub * accel) / dampDenom;
+
+      if (viscAlpha > 0.0) {
+        nextVel += viscAlpha * (_u[k - 1] - 2.0 * _u[k] + _u[k + 1]);
+      }
+
+      if (!nextVel.isFinite) {
+        nextVel = 0.0;
+      } else if (nextVel > maxVel) {
+        nextVel = maxVel;
+      } else if (nextVel < -maxVel) {
+        nextVel = -maxVel;
+      }
+
+      // Prevent flow out of an empty cell.
+      if (hLeft <= LiquidSimConfig.dryHeightEpsilon && nextVel > 0.0) {
+        nextVel = 0.0;
+      } else if (hRight <= LiquidSimConfig.dryHeightEpsilon && nextVel < 0.0) {
+        nextVel = 0.0;
+      }
+
+      _uNext[k] = nextVel;
+    }
+
+    for (var k = 0; k <= columns; k++) {
+      _u[k] = _uNext[k];
+    }
+
+    // 3. Flux-form continuity dh/dt = -d(h*u)/dx (telescoping sum conserves volume).
+    _flux[0] = 0.0;
+    _flux[columns] = 0.0;
+    for (var k = 1; k < columns; k++) {
+      final hFace = 0.5 * (_h[k - 1] + _h[k]);
+      _flux[k] = hFace * _u[k];
+    }
+
+    // Positivity-preserving flux limiter: scales down outgoing face fluxes if
+    // a nearly dry cell would otherwise drop below 0, preserving exact conservation.
+    for (var i = 0; i < columns; i++) {
+      final outRight = _flux[i + 1] > 0.0 ? _flux[i + 1] : 0.0;
+      final outLeft = _flux[i] < 0.0 ? -_flux[i] : 0.0;
+      final maxOutVol = (outRight + outLeft) * dtOverDx;
+      if (maxOutVol > _h[i] && maxOutVol > 0.0) {
+        final scale = _h[i] / maxOutVol;
+        if (_flux[i + 1] > 0.0) {
+          _flux[i + 1] *= scale;
+        }
+        if (_flux[i] < 0.0) {
+          _flux[i] *= scale;
+        }
+      }
+    }
+
+    for (var i = 0; i < columns; i++) {
+      final updated = _h[i] + dtOverDx * (_flux[i] - _flux[i + 1]);
+      _h[i] = updated > 0.0 && updated.isFinite ? updated : 0.0;
+    }
+
+    // 4. Foam growth from turbulence |du| and vertical jolt fizz, then decay.
+    for (var i = 0; i < columns; i++) {
+      if (_h[i] <= LiquidSimConfig.dryHeightEpsilon) {
+        _foam[i] *= foamDecayFactor;
+        continue;
+      }
+      final duLeft = (_u[i] - _uPrev[i]).abs();
+      final duRight = (_u[i + 1] - _uPrev[i + 1]).abs();
+      final duTurb = 0.5 * (duLeft + duRight);
+      final shear = (_u[i + 1] - _u[i]).abs();
+
+      final turbFoam =
+          _foamGain *
+          (duTurb * LiquidSimConfig.foamTurbulenceScale +
+              shear * LiquidSimConfig.foamShearScale * dtSub);
+      var fVal = (_foam[i] + turbFoam + joltFoamPerSubstep) * foamDecayFactor;
+      if (!fVal.isFinite || fVal < 0.0) {
+        fVal = 0.0;
+      }
+      _foam[i] = fVal;
+    }
+
+    // Mild neighbor leveling so foam mounds spread cleanly.
+    for (var i = 0; i < columns; i++) {
+      final left = i > 0 ? _foam[i - 1] : _foam[i];
+      final right = i + 1 < columns ? _foam[i + 1] : _foam[i];
+      _foamNext[i] = _foam[i] + 0.08 * (0.5 * (left + right) - _foam[i]);
+    }
+    for (var i = 0; i < columns; i++) {
+      _foam[i] = _foamNext[i];
+    }
+
+    // 5. Spill & foam-over on rim breach.
+    final halfCols = columns ~/ 2;
+    for (var i = 0; i < columns; i++) {
+      final hi = _h[i];
+      if (hi > rimHeightMeters) {
+        final excess = hi - rimHeightMeters;
+        _h[i] = rimHeightMeters;
+        final vol = excess * dx;
+        _totalSpilled += vol;
+        final side = i < halfCols ? SpillSide.left : SpillSide.right;
+        final speed = _spillSpeedForColumn(i, excess, absGy);
+        _recordSpillEvent(
+          x: (i + 0.5) / columns,
+          side: side,
+          volume: vol,
+          velocity: speed,
+        );
+      }
+
+      // Fizzy foam-over when liquid + foam exceeds rimHeight.
+      final fi = _foam[i];
+      if (fi > 0.0 && _h[i] + fi > rimHeightMeters) {
+        final foamOver = (_h[i] + fi) - rimHeightMeters;
+        _foam[i] = math.max(0.0, fi - foamOver);
+        if (_fizz > 0.0) {
+          final foamSpillRatio = LiquidSimConfig.foamOverLiquidRatio * _fizz;
+          final liquidLost = math.min(_h[i], foamOver * foamSpillRatio);
+          if (liquidLost > 0.0) {
+            _h[i] -= liquidLost;
+            final vol = liquidLost * dx;
+            _totalSpilled += vol;
+            final side = i < halfCols ? SpillSide.left : SpillSide.right;
+            final speed = math.max(0.15, math.sqrt(2.0 * absGy * foamOver));
+            _recordSpillEvent(
+              x: (i + 0.5) / columns,
+              side: side,
+              volume: vol,
+              velocity: speed,
+            );
+          }
+        }
+      }
+
+      if (_foam[i] > maxFoam) {
+        _foam[i] = maxFoam;
+      }
+    }
+  }
+
+  double _spillSpeedForColumn(int i, double excessHeight, double absGy) {
+    final faceSpeed = 0.5 * (_u[i].abs() + _u[i + 1].abs());
+    final headSpeed = math.sqrt(2.0 * absGy * excessHeight);
+    return math.max(faceSpeed, headSpeed);
+  }
+
+  void _recordSpillEvent({
+    required double x,
+    required SpillSide side,
+    required double volume,
+    required double velocity,
+  }) {
+    if (volume <= 0.0) {
+      return;
+    }
+    // Coalesce matching column events across substeps within the same step().
+    for (var s = 0; s < _spillEventCount; s++) {
+      final slot = _spillSlots[s];
+      if (slot.side == side && (slot.x - x).abs() < 1e-6) {
+        slot.volume += volume;
+        if (velocity > slot.velocity) {
+          slot.velocity = velocity;
+        }
+        return;
+      }
+    }
+    if (_spillEventCount < _spillSlots.length) {
+      _spillSlots[_spillEventCount++]._set(
+        x: x,
+        side: side,
+        volume: volume,
+        velocity: velocity,
+      );
+    }
+  }
+
+  void _updateMetrics({required double absGy, required double refGravity}) {
+    var sumH = 0.0;
+    for (var i = 0; i < columns; i++) {
+      sumH += _h[i];
+    }
+    _liquidVolume = sumH * dx;
+    _meanHeight = sumH / columns;
+
+    final maxWallH = math.max(_h[0], _h[columns - 1]);
+    _nearRimRatio = (maxWallH / rimHeightMeters).clamp(0.0, 1.0);
+
+    // Mechanical slosh energy: potential deviation + kinetic energy.
+    final gEnergy = math.max(absGy, refGravity);
+    var potential = 0.0;
+    for (var i = 0; i < columns; i++) {
+      final dev = _h[i] - _meanHeight;
+      potential += 0.5 * gEnergy * dev * dev * dx;
+    }
+
+    var kinetic = 0.0;
+    for (var k = 1; k < columns; k++) {
+      final hFace = 0.5 * (_h[k - 1] + _h[k]);
+      final uk = _u[k];
+      kinetic += 0.5 * hFace * uk * uk * dx;
+    }
+
+    final waveAmpRef = 0.22 * rimHeightMeters;
+    final refEnergy = 0.25 * gEnergy * widthMeters * waveAmpRef * waveAmpRef;
+    if (refEnergy <= 0.0) {
+      _sloshEnergy = 0.0;
+    } else {
+      _sloshEnergy = ((potential + kinetic) / refEnergy).clamp(0.0, 1.0);
+    }
+  }
+
+  static double _computeKappa(double x) {
+    final ax = x.abs();
+    if (ax < 1e-5) {
+      return 1.0 - (ax * ax) / 3.0;
+    }
+    return _tanh(ax) / ax;
+  }
+
+  static double _tanh(double x) {
+    if (x > 20.0) {
+      return 1.0;
+    }
+    if (x < -20.0) {
+      return -1.0;
+    }
+    final ax = x.abs();
+    final e2 = math.exp(-2.0 * ax);
+    final res = (1.0 - e2) / (1.0 + e2);
+    return x >= 0.0 ? res : -res;
+  }
+}

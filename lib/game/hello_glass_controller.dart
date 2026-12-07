@@ -114,6 +114,30 @@ class HelloGlassController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Suspends tilt sampling and loop while another dev screen is pushed.
+  Future<void> suspendForNavigation() async {
+    if (_disposed) {
+      return;
+    }
+    _loop.pause();
+    await _tiltSource.stop();
+    unawaited(_wakelockToggler(false));
+  }
+
+  /// Resumes tilt sampling and loop after returning from a pushed screen.
+  Future<void> resumeFromNavigation() async {
+    if (_disposed) {
+      return;
+    }
+    await _tiltSource.start();
+    if (_disposed) {
+      return;
+    }
+    _loop.resume();
+    unawaited(_wakelockToggler(true));
+    notifyListeners();
+  }
+
   /// Toggles between 1.0x real-time and slow-motion playback.
   void toggleSlowMo() {
     if (_disposed) {

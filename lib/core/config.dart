@@ -114,3 +114,75 @@ abstract final class UiConfig {
   /// Tactile bottom lip depth on arcade buttons.
   static const double buttonLipDepth = 4.0;
 }
+
+/// Tunables for the 1D shallow-water [LiquidSim] physics engine.
+abstract final class LiquidSimConfig {
+  /// Standard Earth gravitational acceleration magnitude (m/s^2).
+  static const double earthGravity = 9.81;
+
+  /// Default number of fluid height columns across the glass interior.
+  static const int defaultColumns = 24;
+
+  /// Minimum supported fluid height columns.
+  static const int minColumns = 12;
+
+  /// Maximum supported fluid height columns.
+  static const int maxColumns = 48;
+
+  /// Default interior glass width in meters (8 cm chai glass).
+  static const double defaultWidthMeters = 0.08;
+
+  /// Default glass rim height in meters (12 cm tall glass).
+  static const double defaultRimHeightMeters = 0.12;
+
+  /// Default initial fill fraction of rim volume (`85%`).
+  static const double defaultInitialFillFraction = 0.85;
+
+  /// Default gravity scaling factor yielding ~0.83 s first-mode slosh period.
+  static const double defaultGScale = 0.15;
+
+  /// Minimum clamped effective gravity scale to keep kappa well-defined.
+  static const double minGScale = 0.0;
+
+  /// Maximum clamped gravity scale.
+  static const double maxGScale = 5.0;
+
+  /// Default kinematic viscosity diffusion coefficient (m^2/s) baseline.
+  static const double defaultViscosity = 0.00018;
+
+  /// Minimum column depth considered wet (meters).
+  static const double dryHeightEpsilon = 1e-6;
+
+  /// Maximum velocity multiplier relative to gravity wave scale.
+  static const double maxVelocityWaveMultiplier = 8.0;
+
+  /// Hard upper cap on internal stability substeps per call.
+  static const int maxInternalSubsteps = 64;
+
+  /// Maximum pre-allocated spill events tracked per step.
+  static const int maxSpillEventsPerStep = 32;
+
+  /// Multiplier converting turbulence `|du|` into foam thickness (m).
+  static const double foamTurbulenceScale = 0.012;
+
+  /// Multiplier converting spatial velocity shear into foam rate (m/s per unit).
+  static const double foamShearScale = 0.004;
+
+  /// Multiplier converting vertical jolt magnitude `|dgy|` into fizz foam.
+  static const double foamVerticalJoltScale = 0.0022;
+
+  /// Maximum foam thickness relative to [rimHeight].
+  static const double maxFoamHeightFraction = 0.35;
+
+  /// Fraction of overflowing foam volume converted into liquid spill loss.
+  static const double foamOverLiquidRatio = 0.22;
+
+  /// Default vertical jolt acceleration for Sim Lab "Bump" button (m/s^2).
+  static const double simLabDefaultBumpAccel = 22.0;
+
+  /// Default horizontal impulse acceleration for Sim Lab "Shove" button (m/s^2).
+  static const double simLabDefaultShoveAccel = 10.0;
+
+  /// Duration of Sim Lab button impulse pulses in seconds.
+  static const double simLabPulseDurationSeconds = 0.085;
+}
