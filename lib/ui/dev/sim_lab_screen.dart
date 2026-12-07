@@ -1,16 +1,21 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/config.dart';
+import '../../game/player_settings.dart';
 import '../../game/sim_lab_controller.dart';
-import '../../sim/liquid_spec.dart';
 import '../../render/sim_lab_painter.dart';
+import '../../sim/bot_player.dart';
+import '../../sim/hand_model.dart';
+import '../../sim/liquid_spec.dart';
 import '../theme.dart';
 
 /// Developer physics tuning workbench displaying the 1D height-field polyline,
-/// drink presets, live metrics, impulse buttons, tilt controls, and all sim sliders.
+/// live tray-angle gauge, Bot Play toggle, Emergency Sip hold button,
+/// impulse triggers, tilt controls, and all simulation sliders.
 class SimLabScreen extends StatefulWidget {
   /// Creates the Sim Lab screen, accepting an optional controller factory for tests.
   const SimLabScreen({super.key, this.controllerFactory});
@@ -33,15 +38,30 @@ class _SimLabScreenState extends State<SimLabScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final settings = context.watch<PlayerSettings?>();
+
     return ChangeNotifierProvider<SimLabController>(
       create: (_) {
-        final ctrl = widget.controllerFactory?.call() ?? SimLabController();
+        final ctrl =
+            widget.controllerFactory?.call() ??
+            SimLabController(
+              initialCalibration:
+                  settings?.calibration ?? CalibrationData.identity,
+              initialAssist: settings?.assist ?? const AssistSettings(),
+            );
         unawaited(ctrl.start());
         return ctrl;
       },
       child: Builder(
         builder: (context) {
           final controller = context.read<SimLabController>();
+          if (settings != null) {
+            controller.syncPlayerSettings(
+              calibration: settings.calibration,
+              assist: settings.assist,
+            );
+          }
+
           return KeyboardListener(
             focusNode: _focusNode,
             autofocus: true,
@@ -63,8 +83,8 @@ class _SimLabScreenState extends State<SimLabScreen> {
                       child: LayoutBuilder(
                         builder: (context, constraints) {
                           final canvasHeight = constraints.maxHeight < 640.0
-                              ? 165.0
-                              : 220.0;
+                              ? 150.0
+                              : 205.0;
                           return Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: AppSpacing.md,
@@ -75,7 +95,7 @@ class _SimLabScreenState extends State<SimLabScreen> {
                               children: <Widget>[
                                 _SimLabHeader(controller: controller),
                                 const SizedBox(height: AppSpacing.xs),
-                                _DrinkPresetBar(controller: controller),
+                                _DrinkAndBotBar(controller: controller),
                                 const SizedBox(height: AppSpacing.xs),
                                 SizedBox(
                                   height: canvasHeight,
@@ -150,7 +170,7 @@ class _SimLabHeader extends StatelessWidget {
               compact: true,
               onPressed: () => Navigator.of(context).maybePop(),
             ),
-            const SizedBox(width: AppSpacing.sm),
+            const SizedBox(width: AppSpacing.xs),
             const Expanded(
               child: Text(
                 'Sim Lab',
@@ -183,8 +203,8 @@ class _SimLabHeader extends StatelessWidget {
   }
 }
 
-class _DrinkPresetBar extends StatelessWidget {
-  const _DrinkPresetBar({required this.controller});
+class _DrinkAndBotBar extends StatelessWidget {
+  const _DrinkAndBotBar({required this.controller});
 
   final SimLabController controller;
 
@@ -193,30 +213,83 @@ class _DrinkPresetBar extends StatelessWidget {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: <Widget>[
-              for (final preset in LiquidSpec.presets) ...<Widget>[
-                PressableButton(
-                  label: preset.name,
-                  variant: controller.spec.id == preset.id
-                      ? PressableButtonVariant.primary
-                      : PressableButtonVariant.neutral,
-                  compact: true,
-                  onPressed: () => controller.selectSpec(preset),
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: <Widget>[
+                  for (final preset in LiquidSpec.presets) ...<Widget>[
+                    PressableButton(
+                      label: preset.name,
+                      variant: controller.spec.id == preset.id
+                          ? PressableButtonVariant.primary
+                          : PressableButtonVariant.neutral,
+                      compact: true,
+                      onPressed: () => controller.selectSpec(preset),
+                    ),
+                    if (preset != LiquidSpec.presets.last)
+                      const SizedBox(width: AppSpacing.xs),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: PressableButton(
+                    label: 'Refill',
+                    icon: Icons.refresh_rounded,
+                    variant: PressableButtonVariant.secondary,
+                    compact: true,
+                    onPressed: controller.resetLiquid,
+                  ),
                 ),
                 const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: PressableButton(
+                    key: const Key('bot_play_button'),
+                    label: controller.botPlayEnabled ? 'Bot: ON' : 'Bot Play',
+                    icon: Icons.smart_toy_rounded,
+                    variant: controller.botPlayEnabled
+                        ? PressableButtonVariant.secondary
+                        : PressableButtonVariant.neutral,
+                    compact: true,
+                    onPressed: controller.toggleBotPlay,
+                  ),
+                ),
               ],
-              PressableButton(
-                label: 'Refill',
-                icon: Icons.refresh_rounded,
-                variant: PressableButtonVariant.secondary,
-                compact: true,
-                onPressed: controller.resetLiquid,
+            ),
+            if (controller.botPlayEnabled) ...<Widget>[
+              const SizedBox(height: AppSpacing.xs),
+              Row(
+                children: <Widget>[
+                  const Text('BOT SKILL:', style: AppTypography.label),
+                  const SizedBox(width: AppSpacing.xs),
+                  for (final skill in BotSkill.values) ...<Widget>[
+                    Expanded(
+                      child: PressableButton(
+                        key: Key('bot_skill_${skill.name}'),
+                        label:
+                            skill.name[0].toUpperCase() +
+                            skill.name.substring(1),
+                        variant: controller.botSkill == skill
+                            ? PressableButtonVariant.secondary
+                            : PressableButtonVariant.neutral,
+                        compact: true,
+                        onPressed: () => controller.setBotSkill(skill),
+                      ),
+                    ),
+                    if (skill != BotSkill.expert)
+                      const SizedBox(width: AppSpacing.xs),
+                  ],
+                ],
               ),
             ],
-          ),
+          ],
         );
       },
     );
@@ -234,9 +307,10 @@ class _MetricsBar extends StatelessWidget {
       animation: controller,
       builder: (context, _) {
         final sim = controller.sim;
+        final tray = controller.trayState;
         final remainPct = (sim.remainingFraction * 100.0).toStringAsFixed(1);
-        final sloshStr = sim.sloshEnergy.toStringAsFixed(2);
-        final rimPct = (sim.nearRimRatio * 100.0).toStringAsFixed(0);
+        final trayDeg = (tray.angle * 180.0 / math.pi).toStringAsFixed(1);
+        final paceStr = tray.paceMultiplier.toStringAsFixed(2);
         final periodStr = controller.theoreticalPeriodSeconds.toStringAsFixed(
           2,
         );
@@ -259,18 +333,23 @@ class _MetricsBar extends StatelessWidget {
                 value: '$remainPct%',
               ),
               _MetricCell(
-                key: const Key('sim_metric_slosh'),
-                label: 'SLOSH',
-                value: sloshStr,
+                key: const Key('sim_metric_tray_angle'),
+                label: 'TRAY°',
+                value: '${tray.angle >= 0 ? '+' : ''}$trayDeg°',
               ),
               _MetricCell(
-                key: const Key('sim_metric_rim'),
-                label: 'RIM',
-                value: '$rimPct%',
+                key: const Key('sim_metric_pace'),
+                label: 'PACE',
+                value: '${paceStr}x',
+              ),
+              _MetricCell(
+                key: const Key('sim_metric_sips'),
+                label: 'SIPS',
+                value: '${tray.sneakySipCount}',
               ),
               _MetricCell(
                 key: const Key('sim_metric_period'),
-                label: 'T (THEORY)',
+                label: 'T (TH)',
                 value: '${periodStr}s',
               ),
             ],
@@ -303,7 +382,9 @@ class _MetricCell extends StatelessWidget {
             style: AppTypography.telemetrySub.copyWith(
               color: AppColors.ink,
               fontWeight: FontWeight.w800,
+              fontSize: 12,
             ),
+            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),
@@ -318,39 +399,117 @@ class _ImpulseButtonsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: <Widget>[
-        Expanded(
-          child: PressableButton(
-            key: const Key('sim_bump_button'),
-            label: 'Bump (Y)',
-            icon: Icons.vertical_align_top_rounded,
-            variant: PressableButtonVariant.primary,
-            compact: true,
-            onPressed: controller.triggerBump,
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final sipAllowed =
+            controller.sim.remainingFraction > AssistConfig.emergencySipMinFill;
+        final sipButton = _EmergencySipHoldButton(
+          key: const Key('sim_emergency_sip_button'),
+          enabled: sipAllowed,
+          active: controller.emergencySipHeld,
+          onHoldChanged: controller.setEmergencySipHeld,
+        );
+
+        final actionButtons = <Widget>[
+          Expanded(
+            child: PressableButton(
+              key: const Key('sim_bump_button'),
+              label: 'Bump (Y)',
+              icon: Icons.vertical_align_top_rounded,
+              variant: PressableButtonVariant.primary,
+              compact: true,
+              onPressed: controller.triggerBump,
+            ),
           ),
-        ),
-        const SizedBox(width: AppSpacing.xs),
-        Expanded(
-          child: PressableButton(
-            key: const Key('sim_shove_button'),
-            label: 'Shove (X)',
-            icon: Icons.swap_horiz_rounded,
-            variant: PressableButtonVariant.danger,
-            compact: true,
-            onPressed: controller.triggerShove,
-          ),
-        ),
-        if (controller.isDebugSource) ...<Widget>[
           const SizedBox(width: AppSpacing.xs),
-          PressableButton(
-            label: 'Level',
-            variant: PressableButtonVariant.neutral,
-            compact: true,
-            onPressed: controller.resetDebugTilt,
+          Expanded(
+            child: PressableButton(
+              key: const Key('sim_shove_button'),
+              label: 'Shove (X)',
+              icon: Icons.swap_horiz_rounded,
+              variant: PressableButtonVariant.danger,
+              compact: true,
+              onPressed: controller.triggerShove,
+            ),
           ),
-        ],
-      ],
+        ];
+
+        final leftMirrored = controller.assist.leftHandMirror;
+        return Row(
+          children: leftMirrored
+              ? <Widget>[
+                  sipButton,
+                  const SizedBox(width: AppSpacing.xs),
+                  ...actionButtons,
+                ]
+              : <Widget>[
+                  ...actionButtons,
+                  const SizedBox(width: AppSpacing.xs),
+                  sipButton,
+                ],
+        );
+      },
+    );
+  }
+}
+
+class _EmergencySipHoldButton extends StatelessWidget {
+  const _EmergencySipHoldButton({
+    super.key,
+    required this.enabled,
+    required this.active,
+    required this.onHoldChanged,
+  });
+
+  final bool enabled;
+  final bool active;
+  final ValueChanged<bool> onHoldChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = !enabled
+        ? AppColors.warmSand
+        : (active ? AppColors.coastalTeal : AppColors.amberGlow);
+    final fg = !enabled
+        ? AppColors.inkMuted
+        : (active ? AppColors.cardWhite : AppColors.ink);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: enabled ? (_) => onHoldChanged(true) : null,
+      onTapUp: (_) => onHoldChanged(false),
+      onTapCancel: () => onHoldChanged(false),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(AppRadii.button),
+          border: Border.all(color: AppColors.ink, width: 2.5),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: enabled ? AppColors.chaiGoldDark : AppColors.outlineMuted,
+              offset: Offset(0, active ? 1.0 : UiConfig.buttonLipDepth),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm + 2,
+            vertical: AppSpacing.sm,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(Icons.local_cafe_rounded, size: 15, color: fg),
+              const SizedBox(width: 4),
+              Text(
+                active ? 'Sipping...' : 'Hold Sip',
+                style: AppTypography.button.copyWith(color: fg, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -365,6 +524,7 @@ class _TunerSlidersPanel extends StatelessWidget {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
+        final fallbackMsg = controller.fallbackMessage;
         return Container(
           decoration: BoxDecoration(
             color: AppColors.cardWhite,
@@ -379,6 +539,25 @@ class _TunerSlidersPanel extends StatelessWidget {
                 vertical: AppSpacing.sm,
               ),
               children: <Widget>[
+                if (fallbackMsg != null) ...<Widget>[
+                  Container(
+                    key: const Key('sim_fallback_banner'),
+                    margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xs,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.amberGlow.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(AppRadii.chip),
+                      border: Border.all(color: AppColors.ink, width: 1.5),
+                    ),
+                    child: Text(
+                      fallbackMsg,
+                      style: AppTypography.label.copyWith(color: AppColors.ink),
+                    ),
+                  ),
+                ],
                 Text(
                   controller.spec.flavorText,
                   style: AppTypography.label.copyWith(color: AppColors.ink),
@@ -387,7 +566,7 @@ class _TunerSlidersPanel extends StatelessWidget {
                 if (controller.isDebugSource) ...<Widget>[
                   _ParamSlider(
                     sliderKey: const Key('sim_roll_slider'),
-                    label: 'Tray Roll (A/D or ←/→)',
+                    label: 'Player Roll (A/D or ←/→)',
                     valueText:
                         '${controller.rawRollRad.toStringAsFixed(2)} rad',
                     value: controller.rawRollRad,
@@ -406,6 +585,16 @@ class _TunerSlidersPanel extends StatelessWidget {
                     onChanged: controller.setDebugPitch,
                   ),
                 ],
+                _ParamSlider(
+                  sliderKey: const Key('sim_wind_slider'),
+                  label: 'Wind Torque (Disturbance)',
+                  valueText:
+                      '${controller.windTorque.toStringAsFixed(1)} rad/s²',
+                  value: controller.windTorque,
+                  min: -18.0,
+                  max: 18.0,
+                  onChanged: controller.setWindTorque,
+                ),
                 _ParamSlider(
                   sliderKey: const Key('sim_gscale_slider'),
                   label: 'Gravity Scale (gScale)',
@@ -484,7 +673,8 @@ class _TunerSlidersPanel extends StatelessWidget {
                 _ParamSlider(
                   sliderKey: const Key('sim_width_slider'),
                   label: 'Glass Width (L)',
-                  valueText: '${(controller.widthMeters * 100).toStringAsFixed(1)} cm',
+                  valueText:
+                      '${(controller.widthMeters * 100).toStringAsFixed(1)} cm',
                   value: controller.widthMeters,
                   min: 0.05,
                   max: 0.16,

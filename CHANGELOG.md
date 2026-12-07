@@ -2,6 +2,15 @@
 
 All notable changes to **Don't Spill** will be documented in this file.
 
+## [0.4.0] - 2026-12-07
+### Added
+- Implemented pure-Dart `lib/sim/hand_model.dart` (`HandModel`, `TrayState`, `CalibrationData`, `AssistSettings`, `SipEvent`) with `1.5°` dead zone, `±40°` clamp, second-order wrist spring (`14 rad/s`, `0.7` damping), damped disturbance oscillator (`applyImpulse`, `applyForce`, `applyVerticalJolt`, `setContinuous`), pitch walking pace (`0.6x–1.6x` with `±5°` neutral zone and `dv/dt` slosh acceleration scaled for `LiquidSim`), and hold Emergency Sip (~6%/s drain down to `20%` floor).
+- Implemented pure-Dart `lib/sim/bot_player.dart` (`BotPlayer`, `BotSkill`: `novice`, `average`, `expert`) with `180 ms` delay ring buffer, predictive disturbance tracking, and smoothed telegraph feedforward anticipation.
+- Implemented `PlayerSettings` (`ChangeNotifier`), 3-second `CalibrationScreen` (`"Hold your phone how you'll play"`), and `SettingsScreen` (Steady Assist `0–3`, sensitivity slider, invert roll, left-hand mirror).
+- Added automatic accelerometer timeout/error fallback to on-screen slider (`ResilientTiltSource` + `SensorTiltSource`) with friendly banner on `HelloGlassScreen`.
+- Extended `SimLabController`, `SimLabPainter`, and `SimLabScreen` with a live tray-angle gauge (`disturbanceAngle` + `playerAngle` + needle), `Bot Play` toggle + skill selector, `Wind Torque` slider, and hold `Hold Sip` button.
+- Added unit and widget tests in `test/sim/hand_model_test.dart`, `test/core/tilt_source_test.dart`, and `test/ui/calibration_settings_test.dart` (`55/55` passing).
+
 ## [0.3.0] - 2026-12-07
 ### Added
 - Added `QualityTier` (`high`, `medium`, `low`) and `RenderQualityConfig` in `lib/core/config.dart`.

@@ -266,3 +266,121 @@ abstract final class RenderQualityConfig {
     QualityTier.low => columnsLow,
   };
 }
+
+/// Tunables for [HandModel] tray spring, disturbance oscillator, and arm coupling.
+abstract final class HandConfig {
+  /// Maximum player tray roll clamp in radians (`40 degrees`).
+  static const double maxPlayerAngleRad = 40.0 * 3.141592653589793 / 180.0;
+
+  /// Roll dead zone in radians (`1.5 degrees`).
+  static const double rollDeadZoneRad = 1.5 * 3.141592653589793 / 180.0;
+
+  /// Second-order player hand spring natural frequency (rad/s).
+  static const double springNaturalFreqRadPerSec = 14.0;
+
+  /// Second-order player hand spring damping ratio (~0.7 critically balanced).
+  static const double springDampingRatio = 0.7;
+
+  /// Disturbance damped oscillator natural frequency (rad/s).
+  static const double disturbanceFreqRadPerSec = 6.5;
+
+  /// Disturbance damped oscillator damping ratio.
+  static const double disturbanceDampingRatio = 0.45;
+
+  /// Effective forearm lever length (meters) converting tray angular accel to linear accel.
+  static const double trayArmLengthMeters = 0.16;
+
+  /// Gravity scale multiplier aligning hand/pace linear accelerations with [LiquidSimConfig.defaultGScale].
+  static const double simAccelScale = LiquidSimConfig.defaultGScale;
+
+  /// Coupling factor converting lateral force into wrist disturbance torque.
+  static const double lateralForceToTorque = 0.22;
+
+  /// Maximum internal substep dt for spring/oscillator stability (seconds).
+  static const double maxSubstepDtSeconds = 1.0 / 240.0;
+}
+
+/// Tunables for pitch-driven walking pace and speed-change accelerations.
+abstract final class PaceConfig {
+  /// Minimum walking speed multiplier (leaning back / cautious creep).
+  static const double minPaceMultiplier = 0.6;
+
+  /// Neutral walking speed multiplier.
+  static const double neutralPaceMultiplier = 1.0;
+
+  /// Maximum walking speed multiplier (leaning forward / hurrying).
+  static const double maxPaceMultiplier = 1.6;
+
+  /// Pitch neutral dead zone in radians (`5 degrees`).
+  static const double pitchNeutralZoneRad = 5.0 * 3.141592653589793 / 180.0;
+
+  /// Pitch deflection beyond neutral reaching full min/max speed (`25 degrees`).
+  static const double fullPacePitchSpanRad = 25.0 * 3.141592653589793 / 180.0;
+
+  /// Exponential smoothing time constant (seconds) for pace transitions.
+  static const double smoothingTimeConstantSeconds = 0.22;
+
+  /// Physical walking speed at `1.0x` pace (m/s) used for `dv/dt` slosh acceleration.
+  static const double baseWalkSpeedMetersPerSec = 1.50;
+
+  /// Subtle vertical stride bob acceleration amplitude at `1.0x` pace (m/s^2).
+  static const double strideBobAmplitude = 0.28;
+
+  /// Base stride frequency (Hz) at `1.0x` pace.
+  static const double baseStrideHz = 1.75;
+}
+
+/// Tunables for hold calibration, assist levels, and emergency sip.
+abstract final class AssistConfig {
+  /// Duration of the hold-angle calibration sampling window.
+  static const double calibrationDurationSeconds = 3.0;
+
+  /// Maximum Steady Assist level (0..3).
+  static const int maxSteadyAssistLevel = 3;
+
+  /// Disturbance gain multiplier indexed by Steady Assist level `0..3`.
+  static const List<double> disturbanceGainByLevel = <double>[
+    1.00,
+    0.78,
+    0.55,
+    0.32,
+  ];
+
+  /// Gentle auto-leveling counter-tilt fraction indexed by Steady Assist level `0..3`.
+  static const List<double> autoLevelGainByLevel = <double>[
+    0.00,
+    0.20,
+    0.42,
+    0.65,
+  ];
+
+  /// Minimum player input sensitivity multiplier.
+  static const double minSensitivity = 0.5;
+
+  /// Maximum player input sensitivity multiplier.
+  static const double maxSensitivity = 2.0;
+
+  /// Emergency sip drain rate (fraction of initial volume per second).
+  static const double emergencySipRatePerSec = 0.06;
+
+  /// Minimum remaining liquid fraction below which Emergency Sip stops.
+  static const double emergencySipMinFill = 0.20;
+}
+
+/// Tunables for [BotPlayer] human-like PD controller and skill presets.
+abstract final class BotConfig {
+  /// Baseline human reaction latency in seconds (`180 ms`).
+  static const double humanLatencySeconds = 0.18;
+
+  /// Maximum delayed ring-buffer window supported by [BotPlayer].
+  static const double maxDelayBufferSeconds = 0.35;
+
+  /// Lookahead horizon (seconds) for reading upcoming telegraphed disturbances.
+  static const double lookaheadSeconds = 0.25;
+}
+
+/// Tunables for sensor health detection and fallback.
+abstract final class SensorFallbackConfig {
+  /// Startup grace period before assuming missing accelerometer hardware.
+  static const Duration sensorStartupTimeout = Duration(milliseconds: 1500);
+}

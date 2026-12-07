@@ -34,6 +34,7 @@ class SimLabPainter extends CustomPainter {
     final rollRad = controller.renderRollRad;
 
     _paintHorizon(canvas, size, pivot);
+    _paintLiveTrayAngleGauge(canvas, size);
 
     canvas.save();
     canvas.translate(pivot.dx, pivot.dy);
@@ -64,6 +65,107 @@ class SimLabPainter extends CustomPainter {
       Offset(pivot.dx - span, pivot.dy),
       Offset(pivot.dx + span, pivot.dy),
       guidePaint,
+    );
+  }
+
+  void _paintLiveTrayAngleGauge(Canvas canvas, Size size) {
+    final gaugeCenter = Offset(size.width * 0.5, size.height * 0.68);
+    final radius = math.min(size.width, size.height) * 0.56;
+    final arcRect = Rect.fromCircle(center: gaugeCenter, radius: radius);
+    const maxAngle = 0.7853981633974483; // +/-45 deg arc
+
+    // Background gauge track.
+    final trackPaint = Paint()
+      ..color = AppColors.outlineMuted
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5.0
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      arcRect,
+      -math.pi / 2 - maxAngle,
+      maxAngle * 2,
+      false,
+      trackPaint,
+    );
+
+    // Tick marks every 15 degrees.
+    final tickPaint = Paint()..strokeCap = StrokeCap.round;
+    for (var deg = -45; deg <= 45; deg += 15) {
+      final angle = -math.pi / 2 + deg * (math.pi / 180.0);
+      final innerR = radius - (deg == 0 ? 9.0 : 5.0);
+      final outerR = radius + 4.0;
+      tickPaint.color = deg == 0 ? AppColors.coastalTeal : AppColors.inkMuted;
+      tickPaint.strokeWidth = deg == 0 ? 3.0 : 1.6;
+      canvas.drawLine(
+        Offset(
+          gaugeCenter.dx + math.cos(angle) * innerR,
+          gaugeCenter.dy + math.sin(angle) * innerR,
+        ),
+        Offset(
+          gaugeCenter.dx + math.cos(angle) * outerR,
+          gaugeCenter.dy + math.sin(angle) * outerR,
+        ),
+        tickPaint,
+      );
+    }
+
+    // Coral disturbance arc showing external tilt applied to tray.
+    final distAngle = controller.renderDisturbanceAngleRad.clamp(
+      -maxAngle,
+      maxAngle,
+    );
+    if (distAngle.abs() > 0.005) {
+      canvas.drawArc(
+        arcRect,
+        -math.pi / 2,
+        distAngle,
+        false,
+        Paint()
+          ..color = AppColors.coralAlert.withValues(alpha: 0.75)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 6.0
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    // Teal dot marking player / bot counter-tilt angle.
+    final playerAngle = controller.renderPlayerAngleRad.clamp(
+      -maxAngle,
+      maxAngle,
+    );
+    final playerArcAngle = -math.pi / 2 + playerAngle;
+    final playerPos = Offset(
+      gaugeCenter.dx + math.cos(playerArcAngle) * radius,
+      gaugeCenter.dy + math.sin(playerArcAngle) * radius,
+    );
+    canvas.drawCircle(playerPos, 5.5, Paint()..color = AppColors.coastalTeal);
+    canvas.drawCircle(
+      playerPos,
+      5.5,
+      Paint()
+        ..color = AppColors.ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8,
+    );
+
+    // Bold ink needle showing total tray angle (player + disturbance).
+    final totalAngle = controller.renderRollRad.clamp(-maxAngle, maxAngle);
+    final totalArcAngle = -math.pi / 2 + totalAngle;
+    final tip = Offset(
+      gaugeCenter.dx + math.cos(totalArcAngle) * (radius + 9.0),
+      gaugeCenter.dy + math.sin(totalArcAngle) * (radius + 9.0),
+    );
+    final base = Offset(
+      gaugeCenter.dx + math.cos(totalArcAngle) * (radius - 10.0),
+      gaugeCenter.dy + math.sin(totalArcAngle) * (radius - 10.0),
+    );
+    canvas.drawLine(
+      base,
+      tip,
+      Paint()
+        ..color = AppColors.ink
+        ..strokeWidth = 3.2
+        ..strokeCap = StrokeCap.round,
     );
   }
 

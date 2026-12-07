@@ -5,6 +5,7 @@ Items intentionally deferred from Milestone 1 so there are no silent placeholder
 ## Simulation (`lib/sim/`)
 - [x] Implement pure-Dart 1D shallow-water slosh physics solver (`LiquidSim`) driven by tray roll angle, linear acceleration, and dispersion factor `kappa = tanh(pi*H/L) / (pi*H/L)`.
 - [x] Add rim overflow calculation, `totalSpilled`, `SpillEvent` pooling, foam growth/decay, and fizzy foam-over.
+- [x] Implement `HandModel`, pitch pace inertia, 3 s calibration, Steady Assist `0..3`, left-hand mirror, sensor fallback, Emergency Sip, and `BotPlayer` (`novice`/`average`/`expert`).
 - [ ] Add gameplay hazard force impulses (potholes, matatu brakes, wind gusts, wave deck roll, low-gravity pulses) and level/world integration.
 
 ## Rendering & Shaders (`lib/render/`, `shaders/`)

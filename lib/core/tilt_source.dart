@@ -73,6 +73,12 @@ abstract class TiltSource {
   /// Whether this source provides manual debug overrides (slider/keyboard).
   bool get isDebug;
 
+  /// Whether an unavailable/denied hardware sensor forced slider fallback.
+  bool get isFallbackActive;
+
+  /// Friendly user message when sensor fallback occurred, or `null`.
+  String? get fallbackMessage;
+
   /// Begins listening to underlying sensor or input sources.
   Future<void> start();
 
@@ -87,13 +93,16 @@ abstract class TiltSource {
 typedef AccelerometerStreamFactory =
     Stream<sensors_plus.AccelerometerEvent> Function({Duration samplingPeriod});
 
-/// Accelerometer-backed [TiltSource] with a dt-adaptive low-pass gravity filter.
+/// Accelerometer-backed [TiltSource] with a dt-adaptive low-pass gravity filter
+/// and automatic fallback notification when the sensor is missing or denied.
 class SensorTiltSource implements TiltSource {
   /// Creates a sensor tilt source using [sensors_plus] by default.
   SensorTiltSource({
     AccelerometerStreamFactory? accelerometerStreamFactory,
     this.samplingPeriod = TiltConfig.sensorSamplingPeriod,
     double lowPassCutoffHz = TiltConfig.lowPassCutoffHz,
+    this.startupTimeout = SensorFallbackConfig.sensorStartupTimeout,
+    this.onSensorUnavailable,
   }) : _streamFactory =
            accelerometerStreamFactory ?? sensors_plus.accelerometerEventStream,
        _rcSeconds = 1.0 / (2.0 * math.pi * lowPassCutoffHz);
@@ -104,14 +113,26 @@ class SensorTiltSource implements TiltSource {
   final Duration samplingPeriod;
   final double _rcSeconds;
 
+  /// Maximum wait for the first accelerometer sample before triggering fallback.
+  final Duration startupTimeout;
+
+  /// Optional callback invoked once if the accelerometer errors or produces no data.
+  final void Function(String reason)? onSensorUnavailable;
+
   final StreamController<TiltSample> _controller =
       StreamController<TiltSample>.broadcast();
   final Stopwatch _stopwatch = Stopwatch();
 
   StreamSubscription<sensors_plus.AccelerometerEvent>? _subscription;
+  Timer? _startupTimer;
   TiltSample _currentSample = TiltSample.zero;
+  final List<void Function(String reason)> _unavailableListeners =
+      <void Function(String reason)>[];
 
   bool _hasFilterState = false;
+  bool _hasReceivedSample = false;
+  bool _isUnavailable = false;
+  String? _unavailableReason;
   double _filteredX = 0.0;
   double _filteredY = 0.0;
   double _filteredZ = 9.81;
@@ -126,6 +147,12 @@ class SensorTiltSource implements TiltSource {
 
   @override
   bool get isDebug => false;
+
+  @override
+  bool get isFallbackActive => _isUnavailable;
+
+  @override
+  String? get fallbackMessage => _unavailableReason;
 
   /// Converts a gravity-including accelerometer vector into `(rollRad, pitchRad)`.
   ///
@@ -158,16 +185,70 @@ class SensorTiltSource implements TiltSource {
 
   @override
   Future<void> start() async {
-    if (_disposed || _subscription != null) {
+    if (_disposed || _subscription != null || _isUnavailable) {
       return;
     }
     _stopwatch.start();
-    _subscription = _streamFactory(samplingPeriod: samplingPeriod).listen(
-      _onAccelerometerEvent,
-      onError: (Object _) {
-        // Keep last stable tilt sample if platform reports a transient glitch.
-      },
-    );
+    _startupTimer?.cancel();
+    _startupTimer = Timer(startupTimeout, () {
+      if (!_disposed && !_hasReceivedSample) {
+        _markUnavailable(
+          'Accelerometer unavailable or permission denied — using on-screen tilt slider.',
+        );
+      }
+    });
+
+    try {
+      _subscription = _streamFactory(samplingPeriod: samplingPeriod).listen(
+        _onAccelerometerEvent,
+        onError: (Object error) {
+          _markUnavailable(
+            'Accelerometer unavailable or permission denied — using on-screen tilt slider.',
+          );
+        },
+        onDone: () {
+          if (!_disposed && !_hasReceivedSample) {
+            _markUnavailable(
+              'Accelerometer stream closed — using on-screen tilt slider.',
+            );
+          }
+        },
+      );
+    } catch (_) {
+      _markUnavailable(
+        'Accelerometer missing on this device — using on-screen tilt slider.',
+      );
+    }
+  }
+
+  /// Registers a listener invoked if this sensor becomes unavailable.
+  void addUnavailableListener(void Function(String reason) listener) {
+    if (!_disposed) {
+      _unavailableListeners.add(listener);
+    }
+  }
+
+  /// Removes a previously registered unavailable listener.
+  void removeUnavailableListener(void Function(String reason) listener) {
+    _unavailableListeners.remove(listener);
+  }
+
+  void _markUnavailable(String reason) {
+    if (_disposed || _isUnavailable) {
+      return;
+    }
+    _isUnavailable = true;
+    _unavailableReason = reason;
+    _startupTimer?.cancel();
+    _startupTimer = null;
+    unawaited(_subscription?.cancel());
+    _subscription = null;
+    onSensorUnavailable?.call(reason);
+    for (final listener in List<void Function(String)>.of(
+      _unavailableListeners,
+    )) {
+      listener(reason);
+    }
   }
 
   void _onAccelerometerEvent(sensors_plus.AccelerometerEvent event) {
@@ -176,6 +257,11 @@ class SensorTiltSource implements TiltSource {
     }
     if (!event.x.isFinite || !event.y.isFinite || !event.z.isFinite) {
       return;
+    }
+    if (!_hasReceivedSample) {
+      _hasReceivedSample = true;
+      _startupTimer?.cancel();
+      _startupTimer = null;
     }
 
     if (!_hasFilterState) {
@@ -224,6 +310,8 @@ class SensorTiltSource implements TiltSource {
 
   @override
   Future<void> stop() async {
+    _startupTimer?.cancel();
+    _startupTimer = null;
     await _subscription?.cancel();
     _subscription = null;
     _stopwatch.stop();
@@ -235,8 +323,11 @@ class SensorTiltSource implements TiltSource {
       return;
     }
     _disposed = true;
+    _startupTimer?.cancel();
+    _startupTimer = null;
     unawaited(_subscription?.cancel());
     _subscription = null;
+    _unavailableListeners.clear();
     _stopwatch.stop();
     unawaited(_controller.close());
   }
@@ -277,6 +368,12 @@ class DebugTiltSource implements TiltSource {
 
   @override
   bool get isDebug => true;
+
+  @override
+  bool get isFallbackActive => false;
+
+  @override
+  String? get fallbackMessage => null;
 
   @override
   Future<void> start() async {
@@ -476,17 +573,133 @@ class DebugTiltSource implements TiltSource {
   }
 }
 
+/// Wraps [SensorTiltSource] and seamlessly falls back to [DebugTiltSource]
+/// on-screen slider + keyboard controls if the accelerometer is missing or denied.
+class ResilientTiltSource implements TiltSource {
+  /// Creates a resilient tilt source with optional injected sub-sources for tests.
+  ResilientTiltSource({
+    SensorTiltSource? sensorSource,
+    DebugTiltSource? fallbackSource,
+    this.onFallbackActivated,
+  }) : _fallbackSource = fallbackSource ?? DebugTiltSource() {
+    _sensorSource =
+        sensorSource ??
+        SensorTiltSource(onSensorUnavailable: _activateFallback);
+    _sensorSource.addUnavailableListener(_activateFallback);
+  }
+
+  late final SensorTiltSource _sensorSource;
+  final DebugTiltSource _fallbackSource;
+
+  /// Optional callback invoked when switching from missing/denied sensor to slider.
+  final void Function(String reason)? onFallbackActivated;
+
+  final StreamController<TiltSample> _controller =
+      StreamController<TiltSample>.broadcast();
+  StreamSubscription<TiltSample>? _sensorSub;
+  StreamSubscription<TiltSample>? _fallbackSub;
+  bool _usingFallback = false;
+  String? _fallbackMessage;
+  bool _disposed = false;
+
+  /// Exposed fallback [DebugTiltSource] when fallback slider mode is active.
+  DebugTiltSource? get debugDelegate => _usingFallback ? _fallbackSource : null;
+
+  @override
+  TiltSample get currentSample => _usingFallback
+      ? _fallbackSource.currentSample
+      : _sensorSource.currentSample;
+
+  @override
+  Stream<TiltSample> get samples => _controller.stream;
+
+  @override
+  bool get isDebug => _usingFallback;
+
+  @override
+  bool get isFallbackActive => _usingFallback;
+
+  @override
+  String? get fallbackMessage => _fallbackMessage;
+
+  @override
+  Future<void> start() async {
+    if (_disposed) {
+      return;
+    }
+    if (_usingFallback) {
+      await _fallbackSource.start();
+      return;
+    }
+    _sensorSub ??= _sensorSource.samples.listen((sample) {
+      if (!_usingFallback && !_controller.isClosed) {
+        _controller.add(sample);
+      }
+    });
+    await _sensorSource.start();
+    if (_sensorSource.isFallbackActive) {
+      _activateFallback(
+        _sensorSource.fallbackMessage ??
+            'Accelerometer unavailable — using on-screen tilt slider.',
+      );
+    }
+  }
+
+  void _activateFallback(String reason) {
+    if (_disposed || _usingFallback) {
+      return;
+    }
+    _usingFallback = true;
+    _fallbackMessage = reason;
+    unawaited(_sensorSource.stop());
+    _fallbackSub ??= _fallbackSource.samples.listen((sample) {
+      if (_usingFallback && !_controller.isClosed) {
+        _controller.add(sample);
+      }
+    });
+    unawaited(_fallbackSource.start());
+    if (!_controller.isClosed) {
+      _controller.add(_fallbackSource.currentSample);
+    }
+    onFallbackActivated?.call(reason);
+  }
+
+  @override
+  Future<void> stop() async {
+    await _sensorSource.stop();
+    await _fallbackSource.stop();
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) {
+      return;
+    }
+    _disposed = true;
+    _sensorSource.removeUnavailableListener(_activateFallback);
+    unawaited(_sensorSub?.cancel());
+    unawaited(_fallbackSub?.cancel());
+    _sensorSource.dispose();
+    _fallbackSource.dispose();
+    unawaited(_controller.close());
+  }
+}
+
 /// Selects the appropriate [TiltSource] for the current runtime platform.
 ///
 /// Selects [DebugTiltSource] when `--dart-define=TILT=debug` is set or when
-/// running on web or desktop; otherwise selects [SensorTiltSource].
-TiltSource createTiltSource({String? modeOverride, bool? forceDebugPlatform}) {
+/// running on web or desktop; otherwise selects [ResilientTiltSource].
+TiltSource createTiltSource({
+  String? modeOverride,
+  bool? forceDebugPlatform,
+  void Function(String reason)? onFallbackActivated,
+}) {
   final mode = (modeOverride ?? AppConfig.tiltModeOverride).toLowerCase();
   if (mode == 'debug') {
     return DebugTiltSource();
   }
   if (mode == 'sensor') {
-    return SensorTiltSource();
+    return SensorTiltSource(onSensorUnavailable: onFallbackActivated);
   }
 
   final isDesktopOrWeb =
@@ -495,5 +708,7 @@ TiltSource createTiltSource({String? modeOverride, bool? forceDebugPlatform}) {
           defaultTargetPlatform == TargetPlatform.windows ||
           defaultTargetPlatform == TargetPlatform.linux ||
           defaultTargetPlatform == TargetPlatform.macOS);
-  return isDesktopOrWeb ? DebugTiltSource() : SensorTiltSource();
+  return isDesktopOrWeb
+      ? DebugTiltSource()
+      : ResilientTiltSource(onFallbackActivated: onFallbackActivated);
 }

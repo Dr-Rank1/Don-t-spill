@@ -28,9 +28,17 @@ class HelloGlassController extends ChangeNotifier {
     GlassPreviewSim? sim,
     WakelockToggler? wakelockToggler,
     TickerFactory? tickerFactory,
-  }) : _tiltSource = tiltSource ?? createTiltSource(),
-       _sim = sim ?? GlassPreviewSim(),
+  }) : _sim = sim ?? GlassPreviewSim(),
        _wakelockToggler = wakelockToggler ?? _defaultWakelockToggler {
+    _tiltSource =
+        tiltSource ??
+        createTiltSource(
+          onFallbackActivated: (_) {
+            if (!_disposed) {
+              notifyListeners();
+            }
+          },
+        );
     _loop = GameLoop(
       onSimStep: _onSimStep,
       onRender: _onRender,
@@ -38,10 +46,26 @@ class HelloGlassController extends ChangeNotifier {
     );
   }
 
-  final TiltSource _tiltSource;
+  late final TiltSource _tiltSource;
   final GlassPreviewSim _sim;
   final WakelockToggler _wakelockToggler;
   late final GameLoop _loop;
+  StreamSubscription<TiltSample>? _fallbackSub;
+  bool _sawFallback = false;
+
+  DebugTiltSource? get _debugTilt {
+    final s = _tiltSource;
+    if (s is DebugTiltSource) {
+      return s;
+    }
+    if (s is ResilientTiltSource) {
+      return s.debugDelegate;
+    }
+    return null;
+  }
+
+  /// Friendly notice if a missing/denied accelerometer fell back to slider.
+  String? get fallbackMessage => _tiltSource.fallbackMessage;
 
   double _renderRollRad = 0.0;
   double _renderPitchRad = 0.0;
@@ -80,10 +104,7 @@ class HelloGlassController extends ChangeNotifier {
   int get totalSimSteps => _loop.totalSimSteps;
 
   /// Whether debug spring-return mode is active (false if using real sensors).
-  bool get debugSpringReturn {
-    final source = _tiltSource;
-    return source is DebugTiltSource ? source.springReturn : false;
-  }
+  bool get debugSpringReturn => _debugTilt?.springReturn ?? false;
 
   /// Starts tilt sampling, wakelock, and the 120 Hz loop.
   Future<void> start() async {
@@ -94,6 +115,13 @@ class HelloGlassController extends ChangeNotifier {
     if (_disposed) {
       return;
     }
+    _sawFallback = _tiltSource.isFallbackActive;
+    _fallbackSub ??= _tiltSource.samples.listen((_) {
+      if (!_disposed && !_sawFallback && _tiltSource.isFallbackActive) {
+        _sawFallback = true;
+        notifyListeners();
+      }
+    });
     _loop.start();
     unawaited(_wakelockToggler(true));
     notifyListeners();
@@ -152,9 +180,9 @@ class HelloGlassController extends ChangeNotifier {
 
   /// Forwards keyboard events to [DebugTiltSource] when active.
   bool handleKeyEvent(KeyEvent event) {
-    final source = _tiltSource;
-    if (source is DebugTiltSource) {
-      final handled = source.handleKeyEvent(event);
+    final debug = _debugTilt;
+    if (debug != null) {
+      final handled = debug.handleKeyEvent(event);
       if (handled && _loop.isPaused) {
         _syncRenderFromRaw();
       }
@@ -165,9 +193,9 @@ class HelloGlassController extends ChangeNotifier {
 
   /// Sets debug roll from an on-screen slider.
   void setDebugRoll(double rollRad) {
-    final source = _tiltSource;
-    if (source is DebugTiltSource) {
-      source.setRoll(rollRad);
+    final debug = _debugTilt;
+    if (debug != null) {
+      debug.setRoll(rollRad);
       if (_loop.isPaused) {
         _syncRenderFromRaw();
       }
@@ -176,9 +204,9 @@ class HelloGlassController extends ChangeNotifier {
 
   /// Sets debug pitch from an on-screen slider.
   void setDebugPitch(double pitchRad) {
-    final source = _tiltSource;
-    if (source is DebugTiltSource) {
-      source.setPitch(pitchRad);
+    final debug = _debugTilt;
+    if (debug != null) {
+      debug.setPitch(pitchRad);
       if (_loop.isPaused) {
         _syncRenderFromRaw();
       }
@@ -187,9 +215,9 @@ class HelloGlassController extends ChangeNotifier {
 
   /// Centers debug tilt back to zero.
   void resetDebugTilt() {
-    final source = _tiltSource;
-    if (source is DebugTiltSource) {
-      source.reset();
+    final debug = _debugTilt;
+    if (debug != null) {
+      debug.reset();
       if (_loop.isPaused) {
         _syncRenderFromRaw();
       }
@@ -198,9 +226,9 @@ class HelloGlassController extends ChangeNotifier {
 
   /// Toggles spring-return behavior on [DebugTiltSource].
   void toggleDebugSpringReturn() {
-    final source = _tiltSource;
-    if (source is DebugTiltSource) {
-      source.springReturn = !source.springReturn;
+    final debug = _debugTilt;
+    if (debug != null) {
+      debug.springReturn = !debug.springReturn;
       notifyListeners();
     }
   }
@@ -212,10 +240,7 @@ class HelloGlassController extends ChangeNotifier {
   }
 
   void _onSimStep(double fixedDt) {
-    final source = _tiltSource;
-    if (source is DebugTiltSource) {
-      source.step(fixedDt);
-    }
+    _debugTilt?.step(fixedDt);
     final sample = _tiltSource.currentSample;
     _sim.step(
       fixedDt,
@@ -240,6 +265,7 @@ class HelloGlassController extends ChangeNotifier {
       return;
     }
     _disposed = true;
+    unawaited(_fallbackSub?.cancel());
     unawaited(_wakelockToggler(false));
     _loop.dispose();
     _tiltSource.dispose();

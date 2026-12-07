@@ -8,6 +8,7 @@ import '../render/glass_painter.dart';
 import 'dev/debug_tilt_controls.dart';
 import 'dev/render_gallery_screen.dart';
 import 'dev/sim_lab_screen.dart';
+import 'settings_screen.dart';
 import 'theme.dart';
 
 /// Initial calibration screen drawing a tilting glass outline and live telemetry.
@@ -56,6 +57,20 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
     await controller.resumeFromNavigation();
   }
 
+  Future<void> _openSettings(
+    BuildContext context,
+    HelloGlassController controller,
+  ) async {
+    await controller.suspendForNavigation();
+    if (!context.mounted) {
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+    );
+    await controller.resumeFromNavigation();
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = context.read<HelloGlassController>();
@@ -82,9 +97,6 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final useScrollableLayout = constraints.maxHeight < 640.0;
-                    final bottomControls = controller.isDebugSource
-                        ? DebugTiltControls(controller: controller)
-                        : const _SensorPromptCard();
 
                     if (useScrollableLayout) {
                       return SingleChildScrollView(
@@ -102,6 +114,8 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                                   _openSimLab(context, controller),
                               onOpenRenderLab: () =>
                                   _openRenderLab(context, controller),
+                              onOpenSettings: () =>
+                                  _openSettings(context, controller),
                             ),
                             const SizedBox(height: AppSpacing.xs),
                             _StatusBanner(controller: controller),
@@ -118,7 +132,7 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                             const SizedBox(height: AppSpacing.xs),
                             _TelemetryStrip(controller: controller),
                             const SizedBox(height: AppSpacing.xs),
-                            bottomControls,
+                            _BottomControlsArea(controller: controller),
                           ],
                         ),
                       );
@@ -139,6 +153,8 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                                 _openSimLab(context, controller),
                             onOpenRenderLab: () =>
                                 _openRenderLab(context, controller),
+                            onOpenSettings: () =>
+                                _openSettings(context, controller),
                           ),
                           const SizedBox(height: AppSpacing.sm),
                           _StatusBanner(controller: controller),
@@ -154,7 +170,7 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                           const SizedBox(height: AppSpacing.sm),
                           _TelemetryStrip(controller: controller),
                           const SizedBox(height: AppSpacing.sm),
-                          bottomControls,
+                          _BottomControlsArea(controller: controller),
                         ],
                       ),
                     );
@@ -175,12 +191,14 @@ class _HeaderBar extends StatelessWidget {
     required this.showDevButtons,
     required this.onOpenSimLab,
     required this.onOpenRenderLab,
+    required this.onOpenSettings,
   });
 
   final HelloGlassController controller;
   final bool showDevButtons;
   final VoidCallback onOpenSimLab;
   final VoidCallback onOpenRenderLab;
+  final VoidCallback onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -241,13 +259,22 @@ class _HeaderBar extends StatelessWidget {
                 ),
               ],
             ),
-            if (showDevButtons) ...<Widget>[
-              const SizedBox(height: AppSpacing.xs),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: AppSpacing.xs,
-                runSpacing: AppSpacing.xs,
-                children: <Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: <Widget>[
+                PressableButton(
+                  key: const Key('open_settings_button'),
+                  label: 'Settings',
+                  icon: Icons.settings_rounded,
+                  variant: PressableButtonVariant.neutral,
+                  compact: true,
+                  semanticLabel: 'Open Settings',
+                  onPressed: onOpenSettings,
+                ),
+                if (showDevButtons) ...<Widget>[
                   PressableButton(
                     key: const Key('open_render_lab_button'),
                     label: 'Render Lab',
@@ -267,8 +294,8 @@ class _HeaderBar extends StatelessWidget {
                     onPressed: onOpenSimLab,
                   ),
                 ],
-              ),
-            ],
+              ],
+            ),
           ],
         );
       },
@@ -457,6 +484,52 @@ class _TelemetryCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _BottomControlsArea extends StatelessWidget {
+  const _BottomControlsArea({required this.controller});
+
+  final HelloGlassController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final fallback = controller.fallbackMessage;
+        if (!controller.isDebugSource) {
+          return const _SensorPromptCard();
+        }
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (fallback != null) ...<Widget>[
+              Container(
+                key: const Key('sensor_fallback_banner'),
+                margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.xs + 2,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.amberGlow.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(AppRadii.chip),
+                  border: Border.all(color: AppColors.ink, width: 2.0),
+                ),
+                child: Text(
+                  fallback,
+                  style: AppTypography.label.copyWith(color: AppColors.ink),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+            DebugTiltControls(controller: controller),
+          ],
+        );
+      },
     );
   }
 }

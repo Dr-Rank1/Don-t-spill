@@ -8,6 +8,8 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../core/config.dart';
 import '../core/game_loop.dart';
 import '../core/tilt_source.dart';
+import '../sim/bot_player.dart';
+import '../sim/hand_model.dart';
 import '../sim/liquid_sim.dart';
 import '../sim/liquid_spec.dart';
 
@@ -35,7 +37,8 @@ class SimSpillDroplet {
   double lifeSeconds = 0.0;
 }
 
-/// Interactive physics-tuning controller for [SimLabScreen].
+/// Interactive physics-tuning controller for [SimLabScreen] integrating
+/// [HandModel], walking pace, [BotPlayer], Emergency Sip, and [LiquidSim].
 class SimLabController extends ChangeNotifier {
   /// Creates a Sim Lab controller using [LiquidSpec.water] by default.
   SimLabController({
@@ -43,14 +46,26 @@ class SimLabController extends ChangeNotifier {
     SimWakelockToggler? wakelockToggler,
     TickerFactory? tickerFactory,
     LiquidSpec initialSpec = LiquidSpec.water,
-  }) : _tiltSource = tiltSource ?? createTiltSource(),
-       _wakelockToggler = wakelockToggler ?? _defaultSimWakelock,
+    CalibrationData initialCalibration = CalibrationData.identity,
+    AssistSettings initialAssist = const AssistSettings(),
+  }) : _wakelockToggler = wakelockToggler ?? _defaultSimWakelock,
        _spec = initialSpec,
+       _calibration = initialCalibration,
+       _assist = initialAssist,
        _damping = initialSpec.damping,
        _viscosity = initialSpec.viscosity,
        _foamGain = initialSpec.foamGain,
        _foamDecay = initialSpec.foamDecay,
        _fizz = initialSpec.fizz {
+    _tiltSource =
+        tiltSource ??
+        createTiltSource(
+          onFallbackActivated: (_) {
+            if (!_disposed) {
+              notifyListeners();
+            }
+          },
+        );
     _rebuildSim();
     _loop = GameLoop(
       onSimStep: _onSimStep,
@@ -61,8 +76,10 @@ class SimLabController extends ChangeNotifier {
 
   static const int _maxDroplets = 48;
 
-  final TiltSource _tiltSource;
+  late final TiltSource _tiltSource;
   final SimWakelockToggler _wakelockToggler;
+  final HandModel _hand = HandModel();
+  final BotPlayer _bot = BotPlayer(skill: BotSkill.expert);
   late final GameLoop _loop;
   final List<SimSpillDroplet> _droplets = List<SimSpillDroplet>.generate(
     _maxDroplets,
@@ -76,6 +93,8 @@ class SimLabController extends ChangeNotifier {
   late Float64List _prevFoam;
   late Float64List _renderFoam;
 
+  CalibrationData _calibration;
+  AssistSettings _assist;
   LiquidSpec _spec;
   int _columns = LiquidSimConfig.defaultColumns;
   double _widthMeters = LiquidSimConfig.defaultWidthMeters;
@@ -90,30 +109,61 @@ class SimLabController extends ChangeNotifier {
 
   double _bumpAccelMagnitude = LiquidSimConfig.simLabDefaultBumpAccel;
   double _shoveAccelMagnitude = LiquidSimConfig.simLabDefaultShoveAccel;
-  double _bumpTimeRemaining = 0.0;
-  double _shoveTimeRemaining = 0.0;
+  double _windTorque = 0.0;
   int _shoveDirection = 1;
 
-  double _prevPitchRad = 0.0;
-  bool _hasPrevPitch = false;
-  double _prevRollRad = 0.0;
+  bool _botPlayEnabled = false;
+  bool _emergencySipHeld = false;
+
+  double _prevTrayAngleRad = 0.0;
   double _renderRollRad = 0.0;
+  double _prevPlayerAngleRad = 0.0;
+  double _renderPlayerAngleRad = 0.0;
+  double _prevDisturbanceAngleRad = 0.0;
+  double _renderDisturbanceAngleRad = 0.0;
   double _currentAlpha = 0.0;
-  double _lastAccelX = 0.0;
-  double _lastAccelY = 0.0;
   bool _disposed = false;
+
+  DebugTiltSource? get _debugTilt {
+    final s = _tiltSource;
+    if (s is DebugTiltSource) {
+      return s;
+    }
+    if (s is ResilientTiltSource) {
+      return s.debugDelegate;
+    }
+    return null;
+  }
 
   /// Active tilt input source.
   TiltSource get tiltSource => _tiltSource;
 
-  /// Whether [DebugTiltSource] slider & keyboard hints should display.
+  /// Whether slider & keyboard controls should display (desktop/web/fallback).
   bool get isDebugSource => _tiltSource.isDebug;
+
+  /// Friendly message if missing/denied sensor activated slider fallback.
+  String? get fallbackMessage => _tiltSource.fallbackMessage;
 
   /// Active liquid preset.
   LiquidSpec get spec => _spec;
 
   /// Underlying shallow-water simulator.
   LiquidSim get sim => _sim;
+
+  /// Latest hand & tray dynamics snapshot.
+  TrayState get trayState => _hand.state;
+
+  /// Latest assist & handedness settings.
+  AssistSettings get assist => _assist;
+
+  /// Whether automated Bot Play controls the tray instead of player input.
+  bool get botPlayEnabled => _botPlayEnabled;
+
+  /// Active bot skill level.
+  BotSkill get botSkill => _bot.skill;
+
+  /// Whether Emergency Sip hold button is currently pressed.
+  bool get emergencySipHeld => _emergencySipHeld;
 
   /// Interpolated liquid column heights (m) for rendering.
   Float64List get renderHeights => _renderHeights;
@@ -124,8 +174,14 @@ class SimLabController extends ChangeNotifier {
   /// Active pooled spill droplets.
   List<SimSpillDroplet> get droplets => _droplets;
 
-  /// Interpolated tray roll angle in radians.
+  /// Interpolated total tray angle in radians.
   double get renderRollRad => _renderRollRad;
+
+  /// Interpolated player hand angle in radians.
+  double get renderPlayerAngleRad => _renderPlayerAngleRad;
+
+  /// Interpolated disturbance angle in radians.
+  double get renderDisturbanceAngleRad => _renderDisturbanceAngleRad;
 
   /// Latest raw pitch reading in radians.
   double get rawPitchRad => _tiltSource.currentSample.pitchRad;
@@ -152,12 +208,20 @@ class SimLabController extends ChangeNotifier {
   double get fizz => _fizz;
   double get bumpAccelMagnitude => _bumpAccelMagnitude;
   double get shoveAccelMagnitude => _shoveAccelMagnitude;
-  double get lastAccelX => _lastAccelX;
-  double get lastAccelY => _lastAccelY;
+  double get windTorque => _windTorque;
 
   /// Theoretical first-mode slosh period (`2*pi/omega`) for current settings.
   double get theoreticalPeriodSeconds =>
       _sim.theoreticalFirstModePeriodSeconds(gScale: _gScale);
+
+  /// Updates calibration and assist preferences from [PlayerSettings].
+  void syncPlayerSettings({
+    required CalibrationData calibration,
+    required AssistSettings assist,
+  }) {
+    _calibration = calibration;
+    _assist = assist;
+  }
 
   /// Starts tilt source, wakelock, and 120 Hz simulation loop.
   Future<void> start() async {
@@ -185,27 +249,61 @@ class SimLabController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Resets fluid state, impulses, and droplets while keeping current tunables.
+  /// Resets fluid state, hand spring, bot delay ring, and droplets.
   void resetLiquid() {
     _sim.reset();
+    _hand.reset();
+    _hand.setContinuous(_windTorque);
+    _bot.reset();
     _syncBuffersFromSim();
-    _bumpTimeRemaining = 0.0;
-    _shoveTimeRemaining = 0.0;
     for (final d in _droplets) {
       d.active = false;
     }
     notifyListeners();
   }
 
-  /// Triggers a vertical Y-jolt ("Bump") impulse pulse.
-  void triggerBump() {
-    _bumpTimeRemaining = LiquidSimConfig.simLabPulseDurationSeconds;
+  /// Toggles automated Bot Play mode on or off.
+  void toggleBotPlay() {
+    _botPlayEnabled = !_botPlayEnabled;
+    _bot.reset();
+    notifyListeners();
   }
 
-  /// Triggers a horizontal X-impulse ("Shove") pulse, alternating side on taps.
+  /// Sets [BotSkill] preset (`novice`, `average`, `expert`).
+  void setBotSkill(BotSkill skill) {
+    if (_bot.skill == skill) {
+      return;
+    }
+    _bot.skill = skill;
+    notifyListeners();
+  }
+
+  /// Sets whether the Emergency Sip button is currently held down.
+  void setEmergencySipHeld(bool held) {
+    if (_emergencySipHeld == held) {
+      return;
+    }
+    _emergencySipHeld = held;
+    notifyListeners();
+  }
+
+  /// Triggers a vertical Y-jolt ("Bump") with realistic slight tray knock.
+  void triggerBump() {
+    _hand.applyVerticalJolt(_bumpAccelMagnitude, assist: _assist);
+    _hand.applyImpulse(0.85, assist: _assist);
+  }
+
+  /// Triggers a lateral horizontal X-force ("Shove") through [HandModel].
   void triggerShove() {
     _shoveDirection = -_shoveDirection;
-    _shoveTimeRemaining = LiquidSimConfig.simLabPulseDurationSeconds;
+    _hand.applyForce(_shoveDirection * _shoveAccelMagnitude, assist: _assist);
+  }
+
+  /// Sets continuous wind torque applied to the disturbance oscillator.
+  void setWindTorque(double torque) {
+    _windTorque = torque.clamp(-18.0, 18.0);
+    _hand.setContinuous(_windTorque);
+    notifyListeners();
   }
 
   void setColumns(int value) {
@@ -297,32 +395,23 @@ class SimLabController extends ChangeNotifier {
   }
 
   void setDebugRoll(double rollRad) {
-    final source = _tiltSource;
-    if (source is DebugTiltSource) {
-      source.setRoll(rollRad);
-      if (_loop.isPaused) {
-        _renderRollRad = source.currentSample.rollRad;
-        notifyListeners();
-      }
+    final debug = _debugTilt;
+    if (debug != null) {
+      debug.setRoll(rollRad);
     }
   }
 
   void setDebugPitch(double pitchRad) {
-    final source = _tiltSource;
-    if (source is DebugTiltSource) {
-      source.setPitch(pitchRad);
-      notifyListeners();
+    final debug = _debugTilt;
+    if (debug != null) {
+      debug.setPitch(pitchRad);
     }
   }
 
   void resetDebugTilt() {
-    final source = _tiltSource;
-    if (source is DebugTiltSource) {
-      source.reset();
-      if (_loop.isPaused) {
-        _renderRollRad = 0.0;
-        notifyListeners();
-      }
+    final debug = _debugTilt;
+    if (debug != null) {
+      debug.reset();
     }
   }
 
@@ -351,11 +440,7 @@ class SimLabController extends ChangeNotifier {
   }
 
   bool handleKeyEvent(KeyEvent event) {
-    final source = _tiltSource;
-    if (source is DebugTiltSource) {
-      return source.handleKeyEvent(event);
-    }
-    return false;
+    return _debugTilt?.handleKeyEvent(event) ?? false;
   }
 
   void _rebuildSim() {
@@ -391,56 +476,61 @@ class SimLabController extends ChangeNotifier {
   }
 
   void _onSimStep(double fixedDt) {
-    final source = _tiltSource;
-    if (source is DebugTiltSource) {
-      source.step(fixedDt);
-    }
+    _debugTilt?.step(fixedDt);
     final sample = _tiltSource.currentSample;
 
-    // Snapshot pre-step heights & foam for render interpolation.
     for (var i = 0; i < _columns; i++) {
       _prevHeights[i] = _sim.heights[i];
       _prevFoam[i] = _sim.foam[i];
     }
-    _prevRollRad = sample.rollRad;
+    final preState = _hand.state;
+    _prevTrayAngleRad = preState.angle;
+    _prevPlayerAngleRad = preState.playerAngle;
+    _prevDisturbanceAngleRad = preState.disturbanceAngle;
 
-    // Compute horizontal acceleration from pitch changes (walking pace surges) + Shove button.
-    var pitchAccelX = 0.0;
-    if (_hasPrevPitch) {
-      final dPitch = sample.pitchRad - _prevPitchRad;
-      pitchAccelX = (dPitch / fixedDt * 0.45).clamp(-6.0, 6.0);
+    final double rawRoll;
+    final double rawPitch;
+    final bool bypassHumanFilter;
+    if (_botPlayEnabled) {
+      // Bot anticipates upcoming steady wind deflection and reacts to bumps.
+      const wd2 =
+          HandConfig.disturbanceFreqRadPerSec *
+          HandConfig.disturbanceFreqRadPerSec;
+      final upcomingDist = (_windTorque * _assist.disturbanceGain) / wd2;
+      rawRoll = _bot.step(
+        dt: fixedDt,
+        trayState: preState,
+        upcomingDisturbanceAngle: upcomingDist,
+      );
+      rawPitch = 0.0;
+      bypassHumanFilter = true;
+    } else {
+      rawRoll = sample.rollRad;
+      rawPitch = sample.pitchRad;
+      bypassHumanFilter = false;
     }
-    _prevPitchRad = sample.pitchRad;
-    _hasPrevPitch = true;
 
-    var shoveAccelX = 0.0;
-    if (_shoveTimeRemaining > 0.0) {
-      shoveAccelX = _shoveDirection * _shoveAccelMagnitude;
-      _shoveTimeRemaining = math.max(0.0, _shoveTimeRemaining - fixedDt);
-    }
-
-    // Biphasic vertical jolt: strong upward kick then brief downward rebound.
-    var bumpAccelY = 0.0;
-    if (_bumpTimeRemaining > 0.0) {
-      const halfPulse = LiquidSimConfig.simLabPulseDurationSeconds * 0.5;
-      bumpAccelY = _bumpTimeRemaining > halfPulse
-          ? _bumpAccelMagnitude
-          : -_bumpAccelMagnitude * 0.7;
-      _bumpTimeRemaining = math.max(0.0, _bumpTimeRemaining - fixedDt);
-    }
-
-    _lastAccelX = pitchAccelX + shoveAccelX;
-    _lastAccelY = bumpAccelY;
+    final nextTray = _hand.step(
+      dt: fixedDt,
+      rawRollRad: rawRoll,
+      rawPitchRad: rawPitch,
+      isDebugSource: _botPlayEnabled || isDebugSource,
+      calibration: _botPlayEnabled ? CalibrationData.identity : _calibration,
+      assist: _assist,
+      bypassDeadZoneAndAssist: bypassHumanFilter,
+      emergencySipHeld: _emergencySipHeld,
+      liquidSim: _sim,
+    );
 
     _sim.step(
       dt: fixedDt,
-      trayAngle: sample.rollRad,
-      glassAccelX: _lastAccelX,
-      glassAccelY: _lastAccelY,
+      trayAngle: nextTray.angle,
+      glassAccelX: nextTray.glassAccelX,
+      glassAccelY: nextTray.glassAccelY,
       gScale: _gScale,
     );
 
-    _spawnDropletsFromSpills(sample.rollRad);
+    _spawnDropletsFromSpills(nextTray.angle);
     _stepDroplets(fixedDt);
   }
 
@@ -448,7 +538,6 @@ class SimLabController extends ChangeNotifier {
     final count = _sim.spillEventCount;
     for (var i = 0; i < count; i++) {
       final event = _sim.spillEventAt(i);
-      // Find a free droplet slot.
       SimSpillDroplet? freeSlot;
       for (final slot in _droplets) {
         if (!slot.active) {
@@ -464,7 +553,6 @@ class SimLabController extends ChangeNotifier {
       final localY = _rimHeightMeters;
       final cosR = math.cos(rollRad);
       final sinR = math.sin(rollRad);
-      // Rotate into world coordinates (+x right, +y up).
       final worldX = localX * cosR + localY * sinR;
       final worldY = -localX * sinR + localY * cosR;
       final dirX = event.side == SpillSide.left ? -1.0 : 1.0;
@@ -506,8 +594,15 @@ class SimLabController extends ChangeNotifier {
       final pf = _prevFoam[i];
       _renderFoam[i] = pf + (_sim.foam[i] - pf) * _currentAlpha;
     }
-    final currRoll = _tiltSource.currentSample.rollRad;
-    _renderRollRad = _prevRollRad + (currRoll - _prevRollRad) * _currentAlpha;
+    final s = _hand.state;
+    _renderRollRad =
+        _prevTrayAngleRad + (s.angle - _prevTrayAngleRad) * _currentAlpha;
+    _renderPlayerAngleRad =
+        _prevPlayerAngleRad +
+        (s.playerAngle - _prevPlayerAngleRad) * _currentAlpha;
+    _renderDisturbanceAngleRad =
+        _prevDisturbanceAngleRad +
+        (s.disturbanceAngle - _prevDisturbanceAngleRad) * _currentAlpha;
     notifyListeners();
   }
 

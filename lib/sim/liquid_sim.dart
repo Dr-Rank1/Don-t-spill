@@ -140,6 +140,7 @@ class LiquidSim {
   double _fizz;
 
   double _totalSpilled = 0.0;
+  double _totalSipped = 0.0;
   double _sloshEnergy = 0.0;
   double _nearRimRatio = 0.0;
   double _liquidVolume = 0.0;
@@ -190,6 +191,9 @@ class LiquidSim {
 
   /// Cumulative spilled liquid volume (monotonically non-decreasing).
   double get totalSpilled => _totalSpilled;
+
+  /// Cumulative liquid volume removed via sneaky sips.
+  double get totalSipped => _totalSipped;
 
   /// Current liquid volume inside the glass.
   double get liquidVolume => _liquidVolume;
@@ -252,12 +256,56 @@ class LiquidSim {
       _flux[k] = 0.0;
     }
     _totalSpilled = 0.0;
+    _totalSipped = 0.0;
     _sloshEnergy = 0.0;
     _liquidVolume = initialVolume;
     _meanHeight = initialHeight;
     _nearRimRatio = initialFillFraction.clamp(0.0, 1.0);
     _hasPrevGy = false;
     _spillEventCount = 0;
+  }
+
+  /// Drains up to [fractionOfInitialVolume] evenly from the top surface while
+  /// remaining liquid stays above [minRemainingFraction] (Emergency Sip).
+  ///
+  /// Returns the actual volume drained (`0.0` if already at or below floor).
+  double drainTopFraction(
+    double fractionOfInitialVolume, {
+    double minRemainingFraction = AssistConfig.emergencySipMinFill,
+  }) {
+    if (fractionOfInitialVolume <= 0.0 ||
+        initialVolume <= 0.0 ||
+        !fractionOfInitialVolume.isFinite) {
+      return 0.0;
+    }
+
+    final minVolume = initialVolume * minRemainingFraction.clamp(0.0, 1.0);
+    if (_liquidVolume <= minVolume + 1e-12) {
+      return 0.0;
+    }
+
+    final requestedDrain = initialVolume * fractionOfInitialVolume;
+    final actualDrain = math.min(requestedDrain, _liquidVolume - minVolume);
+    if (actualDrain <= 0.0) {
+      return 0.0;
+    }
+
+    // Remove volume proportionally across wet columns from the top.
+    final scale = ((_liquidVolume - actualDrain) / _liquidVolume).clamp(
+      0.0,
+      1.0,
+    );
+    var sumH = 0.0;
+    for (var i = 0; i < columns; i++) {
+      _h[i] *= scale;
+      sumH += _h[i];
+    }
+    _totalSipped += actualDrain;
+    _liquidVolume = sumH * dx;
+    _meanHeight = sumH / columns;
+    _nearRimRatio =
+        (math.max(_h[0], _h[columns - 1]) / rimHeightMeters).clamp(0.0, 1.0);
+    return actualDrain;
   }
 
   /// Sets custom column heights directly (for wave/mode unit tests) and syncs metrics.

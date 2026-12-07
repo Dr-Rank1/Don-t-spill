@@ -167,8 +167,60 @@ void main() {
         modeOverride: 'auto',
         forceDebugPlatform: false,
       );
-      expect(mobileAuto, isA<SensorTiltSource>());
+      expect(mobileAuto, isA<ResilientTiltSource>());
       mobileAuto.dispose();
+    });
+  });
+
+  group('Sensor fallback', () {
+    test('switches to on-screen DebugTiltSource when accelerometer stream errors', () async {
+      String? capturedReason;
+      final sensor = SensorTiltSource(
+        accelerometerStreamFactory: ({Duration samplingPeriod = Duration.zero}) {
+          return Stream<sensors_plus.AccelerometerEvent>.error(
+            Exception('Missing accelerometer'),
+          );
+        },
+      );
+      final resilient = ResilientTiltSource(
+        sensorSource: sensor,
+        onFallbackActivated: (reason) => capturedReason = reason,
+      );
+
+      await resilient.start();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(resilient.isFallbackActive, isTrue);
+      expect(resilient.isDebug, isTrue);
+      expect(capturedReason, isNotNull);
+      expect(resilient.debugDelegate, isNotNull);
+
+      resilient.debugDelegate!.setRoll(0.30);
+      expect(resilient.currentSample.rollRad, closeTo(0.30, 1e-6));
+
+      resilient.dispose();
+    });
+
+    test('switches to DebugTiltSource when sensor emits no events within timeout', () async {
+      final silentController =
+          StreamController<sensors_plus.AccelerometerEvent>();
+      final sensor = SensorTiltSource(
+        startupTimeout: const Duration(milliseconds: 20),
+        accelerometerStreamFactory: ({Duration samplingPeriod = Duration.zero}) {
+          return silentController.stream;
+        },
+      );
+      final resilient = ResilientTiltSource(sensorSource: sensor);
+
+      await resilient.start();
+      await Future<void>.delayed(const Duration(milliseconds: 45));
+
+      expect(resilient.isFallbackActive, isTrue);
+      expect(resilient.isDebug, isTrue);
+      expect(resilient.fallbackMessage, contains('on-screen tilt slider'));
+
+      resilient.dispose();
+      await silentController.close();
     });
   });
 }
