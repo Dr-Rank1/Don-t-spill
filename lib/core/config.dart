@@ -4,6 +4,18 @@
 /// values so balancing and performance tuning have a single source of truth.
 library;
 
+/// Quality presets trading shader/particle richness for 60 fps on budget phones.
+enum QualityTier {
+  /// Tier B fragment shader (falls back to Tier A on error) + full 80-particle pool.
+  high,
+
+  /// Tier A Catmull-Rom painter + half-cap 40-particle pool.
+  medium,
+
+  /// Tier A Catmull-Rom painter, 16 sim columns, minimal 16-particle pool.
+  low,
+}
+
 /// Application-wide identifiers and compile-time flags.
 abstract final class AppConfig {
   /// Display title shown in window chrome and headers.
@@ -13,6 +25,12 @@ abstract final class AppConfig {
   static const String tiltModeOverride = String.fromEnvironment(
     'TILT',
     defaultValue: 'auto',
+  );
+
+  /// Optional `--dart-define=QUALITY=high|medium|low` override.
+  static const String qualityTierOverride = String.fromEnvironment(
+    'QUALITY',
+    defaultValue: 'high',
   );
 }
 
@@ -185,4 +203,66 @@ abstract final class LiquidSimConfig {
 
   /// Duration of Sim Lab button impulse pulses in seconds.
   static const double simLabPulseDurationSeconds = 0.085;
+}
+
+/// Tunables for liquid rendering quality tiers, shaders, particles, and puddles.
+abstract final class RenderQualityConfig {
+  /// Active default quality tier resolved from `--dart-define=QUALITY`.
+  static QualityTier get defaultQualityTier => switch (
+    AppConfig.qualityTierOverride.toLowerCase()
+  ) {
+    'low' => QualityTier.low,
+    'medium' => QualityTier.medium,
+    _ => QualityTier.high,
+  };
+
+  /// Asset path to the compiled Tier B liquid fragment shader.
+  static const String liquidShaderAsset = 'shaders/liquid.frag';
+
+  /// Fixed maximum live particle capacity across all pools.
+  static const int maxParticlesHigh = 80;
+
+  /// Half-cap live particle limit for [QualityTier.medium].
+  static const int maxParticlesMedium = 40;
+
+  /// Minimal live particle limit for [QualityTier.low].
+  static const int maxParticlesLow = 16;
+
+  /// Simulation columns used on [QualityTier.high] and [QualityTier.medium].
+  static const int columnsHighMedium = 24;
+
+  /// Reduced simulation columns used on [QualityTier.low].
+  static const int columnsLow = 16;
+
+  /// Number of packed float slots (8 vec4 uniforms) passed to `liquid.frag`.
+  static const int shaderPackedHeightCount = 32;
+
+  /// Maximum animated top-edge ripple amplitude in logical pixels.
+  static const double topRippleAmplitudePx = 3.2;
+
+  /// Near-rim fill threshold (`90%`) above which edge drips begin falling.
+  static const double edgeDripThresholdRatio = 0.90;
+
+  /// Maximum width of the floor puddle in logical pixels at full spill.
+  static const double maxPuddleWidthPx = 156.0;
+
+  /// Minimum visible puddle width once any measurable spill occurs.
+  static const double minPuddleWidthPx = 18.0;
+
+  /// Returns whether Tier B fragment shader rendering is enabled for [tier].
+  static bool usesShader(QualityTier tier) => tier == QualityTier.high;
+
+  /// Returns live particle cap for [tier].
+  static int maxParticlesForTier(QualityTier tier) => switch (tier) {
+    QualityTier.high => maxParticlesHigh,
+    QualityTier.medium => maxParticlesMedium,
+    QualityTier.low => maxParticlesLow,
+  };
+
+  /// Returns simulation column count for [tier].
+  static int columnsForTier(QualityTier tier) => switch (tier) {
+    QualityTier.high => columnsHighMedium,
+    QualityTier.medium => columnsHighMedium,
+    QualityTier.low => columnsLow,
+  };
 }

@@ -2,6 +2,17 @@
 
 All notable changes to **Don't Spill** will be documented in this file.
 
+## [0.3.0] - 2026-12-07
+### Added
+- Added `QualityTier` (`high`, `medium`, `low`) and `RenderQualityConfig` in `lib/core/config.dart`.
+- Added pure-Dart `lib/sim/glass_shape.dart` (`Tumbler`, `Mug`, `Tall Glass`, `Paper Cup`) and `LiquidSim.fromShape` so vessel interior dimensions and low-tier column counts (`16`) derive directly from shape and quality tier.
+- Updated `LiquidSpec` drink colors in `lib/sim/liquid_spec.dart` (`Water` clear blue tint, `Chai` warm tan with milk skin, `Soda` dark cola with fizz, `Honey Tea` thick amber).
+- Implemented `GlassPainter` & `DrinkScenePainter` (`lib/render/glass_painter.dart`) drawing back wall, clipped liquid + bubbles, and front glass highlights/thickness/shadow without `saveLayer` or `BackdropFilter`.
+- Implemented Tier A Catmull-Rom `LiquidPainter` (`lib/render/liquid_painter.dart`) and Tier B `shaders/liquid.frag` (`8 vec4` packed height uniforms, subsurface falloff, caustics, foam noise, fresnel rim) with automatic silent fallback to Tier A.
+- Implemented object-pooled `ParticleSystem` (capped at `80`, `40`, `16` per tier) with single-bounce spill droplets, fading floor splat decals, steam wisps, clipped fizz bubbles, foam blobs, edge drips above 90% rim, and `PuddlePainter` in `lib/render/particles.dart`.
+- Built `RenderGalleryController` and `RenderGalleryScreen` (`lib/ui/dev/render_gallery_screen.dart`) showing `0°`, `15°`, `30°`, and `-30°` tray angles across all drinks, shapes, tiers, shader-fail toggle, and per-tier paint-time logger.
+- Added golden tests (4 shapes x 3 fill levels), shader failure fallback tests, particle pool/bounce tests, and Render Lab navigation tests.
+
 ## [0.2.0] - 2026-12-07
 ### Added
 - Implemented pure-Dart `lib/sim/liquid_spec.dart` (`LiquidSpec`) seeded with `Water`, `Chai`, `Soda`, and `Honey Tea`.

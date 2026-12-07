@@ -8,7 +8,9 @@ Items intentionally deferred from Milestone 1 so there are no silent placeholder
 - [ ] Add gameplay hazard force impulses (potholes, matatu brakes, wind gusts, wave deck roll, low-gravity pulses) and level/world integration.
 
 ## Rendering & Shaders (`lib/render/`, `shaders/`)
-- [ ] Write GLSL fragment shader for clip-worthy liquid meniscus, refraction highlight, and foam cap.
+- [x] Implement `GlassPainter` with 4 vessel shapes (`Tumbler`, `Mug`, `Tall Glass`, `Paper Cup`) and back-wall -> liquid -> front-glass compositing.
+- [x] Implement Tier A Catmull-Rom `LiquidPainter` and Tier B GLSL `shaders/liquid.frag` (`FragmentProgram` with 8 `vec4` uniforms and silent Tier A fallback).
+- [x] Implement object-pooled `ParticleSystem` (80 cap), floor splat decals, puddle growth, edge drips > 90% rim, and `QualityTier` (`high`, `medium`, `low`).
 - [ ] Implement procedural Baraka character (circles + rounded rects) and walking gait animation coupled to pitch pace.
 - [ ] Implement customer reaction animations ("Safi sana!", "Eish!", "Pole!").
 

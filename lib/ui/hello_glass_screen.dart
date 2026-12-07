@@ -6,6 +6,7 @@ import '../core/config.dart';
 import '../game/hello_glass_controller.dart';
 import '../render/glass_painter.dart';
 import 'dev/debug_tilt_controls.dart';
+import 'dev/render_gallery_screen.dart';
 import 'dev/sim_lab_screen.dart';
 import 'theme.dart';
 
@@ -37,6 +38,20 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
     }
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => const SimLabScreen()),
+    );
+    await controller.resumeFromNavigation();
+  }
+
+  Future<void> _openRenderLab(
+    BuildContext context,
+    HelloGlassController controller,
+  ) async {
+    await controller.suspendForNavigation();
+    if (!context.mounted) {
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const RenderGalleryScreen()),
     );
     await controller.resumeFromNavigation();
   }
@@ -82,9 +97,11 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                           children: <Widget>[
                             _HeaderBar(
                               controller: controller,
-                              showSimLabButton: showSimLabButton,
+                              showDevButtons: showSimLabButton,
                               onOpenSimLab: () =>
                                   _openSimLab(context, controller),
+                              onOpenRenderLab: () =>
+                                  _openRenderLab(context, controller),
                             ),
                             const SizedBox(height: AppSpacing.xs),
                             _StatusBanner(controller: controller),
@@ -117,9 +134,11 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                         children: <Widget>[
                           _HeaderBar(
                             controller: controller,
-                            showSimLabButton: showSimLabButton,
+                            showDevButtons: showSimLabButton,
                             onOpenSimLab: () =>
                                 _openSimLab(context, controller),
+                            onOpenRenderLab: () =>
+                                _openRenderLab(context, controller),
                           ),
                           const SizedBox(height: AppSpacing.sm),
                           _StatusBanner(controller: controller),
@@ -153,13 +172,15 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
 class _HeaderBar extends StatelessWidget {
   const _HeaderBar({
     required this.controller,
-    required this.showSimLabButton,
+    required this.showDevButtons,
     required this.onOpenSimLab,
+    required this.onOpenRenderLab,
   });
 
   final HelloGlassController controller;
-  final bool showSimLabButton;
+  final bool showDevButtons;
   final VoidCallback onOpenSimLab;
+  final VoidCallback onOpenRenderLab;
 
   @override
   Widget build(BuildContext context) {
@@ -220,19 +241,32 @@ class _HeaderBar extends StatelessWidget {
                 ),
               ],
             ),
-            if (showSimLabButton) ...<Widget>[
+            if (showDevButtons) ...<Widget>[
               const SizedBox(height: AppSpacing.xs),
-              Align(
-                alignment: Alignment.centerRight,
-                child: PressableButton(
-                  key: const Key('open_sim_lab_button'),
-                  label: 'Sim Lab',
-                  icon: Icons.science_rounded,
-                  variant: PressableButtonVariant.secondary,
-                  compact: true,
-                  semanticLabel: 'Open Sim Lab',
-                  onPressed: onOpenSimLab,
-                ),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: <Widget>[
+                  PressableButton(
+                    key: const Key('open_render_lab_button'),
+                    label: 'Render Lab',
+                    icon: Icons.palette_rounded,
+                    variant: PressableButtonVariant.primary,
+                    compact: true,
+                    semanticLabel: 'Open Render Lab',
+                    onPressed: onOpenRenderLab,
+                  ),
+                  PressableButton(
+                    key: const Key('open_sim_lab_button'),
+                    label: 'Sim Lab',
+                    icon: Icons.science_rounded,
+                    variant: PressableButtonVariant.secondary,
+                    compact: true,
+                    semanticLabel: 'Open Sim Lab',
+                    onPressed: onOpenSimLab,
+                  ),
+                ],
               ),
             ],
           ],

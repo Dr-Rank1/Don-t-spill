@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../core/config.dart';
+import 'glass_shape.dart';
 import 'liquid_spec.dart';
 
 /// Which side of the glass rim a spill exited from.
@@ -146,6 +147,34 @@ class LiquidSim {
   double _prevGy = -LiquidSimConfig.earthGravity * LiquidSimConfig.defaultGScale;
   bool _hasPrevGy = false;
   int _spillEventCount = 0;
+
+  /// Creates a shallow-water simulation with dimensions derived from [shape].
+  factory LiquidSim.fromShape({
+    required GlassShape shape,
+    LiquidSpec spec = LiquidSpec.water,
+    QualityTier qualityTier = QualityTier.high,
+    int? columns,
+    double initialFillFraction = LiquidSimConfig.defaultInitialFillFraction,
+    double? damping,
+    double? viscosity,
+    double? foamGain,
+    double? foamDecay,
+    double? fizz,
+  }) {
+    final shapeSpec = GlassShapeSpec.forShape(shape);
+    return LiquidSim(
+      spec: spec,
+      columns: columns ?? RenderQualityConfig.columnsForTier(qualityTier),
+      widthMeters: shapeSpec.interiorWidthMeters,
+      rimHeightMeters: shapeSpec.rimHeightMeters,
+      initialFillFraction: initialFillFraction,
+      damping: damping,
+      viscosity: viscosity,
+      foamGain: foamGain,
+      foamDecay: foamDecay,
+      fizz: fizz,
+    );
+  }
 
   /// Active [LiquidSpec].
   LiquidSpec get spec => _spec;

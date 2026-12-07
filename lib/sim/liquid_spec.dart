@@ -60,7 +60,7 @@ class LiquidSpec {
   /// Kinematic shear diffusion coefficient (`m^2/s`).
   final double viscosity;
 
-  /// Clear cool water baseline — fast, crisp, low damping, zero fizz.
+  /// Clear cool water baseline — clear blue tint, lively waves, zero fizz.
   static const LiquidSpec water = LiquidSpec(
     id: 'water',
     name: 'Water',
@@ -70,12 +70,12 @@ class LiquidSpec {
     foamDecay: 1.8,
     fizz: 0.0,
     steam: 0.0,
-    colorStops: <int>[0xFF7BE3F5, 0xFF28B5D1, 0xFF147D99],
+    colorStops: <int>[0x9E9EEBFF, 0xBB44BEE8, 0xD41B84B8],
     flavorText: 'Pure Maji — lively waves and honest splashes.',
     viscosity: 0.00010,
   );
 
-  /// Nairobi spiced milk tea — warm, slightly creamy damping, steaming froth.
+  /// Nairobi spiced milk tea — warm tan with creamy milk skin and steam.
   static const LiquidSpec chai = LiquidSpec(
     id: 'chai',
     name: 'Chai',
@@ -85,12 +85,12 @@ class LiquidSpec {
     foamDecay: 0.85,
     fizz: 0.0,
     steam: 0.85,
-    colorStops: <int>[0xFFFFE1A3, 0xFFF4A922, 0xFFB86B14],
-    flavorText: 'Tangawizi Chai — steady hands keep the froth off the tray!',
+    colorStops: <int>[0xFFF6E3C3, 0xFFD9A26B, 0xFF9F6331],
+    flavorText: 'Tangawizi Chai — warm tan tea with creamy milk skin!',
     viscosity: 0.00022,
   );
 
-  /// Carbonated passion-citrus soda — explosive fizz foam on vertical jolts.
+  /// Dark carbonated soda — dark cola tint with strong fizz foam & bubbles.
   static const LiquidSpec soda = LiquidSpec(
     id: 'soda',
     name: 'Soda',
@@ -100,12 +100,12 @@ class LiquidSpec {
     foamDecay: 0.50,
     fizz: 0.95,
     steam: 0.0,
-    colorStops: <int>[0xFFFFC16B, 0xFFF27329, 0xFFC93D1B],
-    flavorText: 'Baridi Soda — shake it too hard and it foams right over!',
+    colorStops: <int>[0xFF7B4128, 0xFF421C10, 0xFF1F0B06],
+    flavorText: 'Baridi Soda — dark fizz that foams right over if shaken!',
     viscosity: 0.00014,
   );
 
-  /// Thick Kenyan honey-ginger tea — heavy viscosity damps waves fast.
+  /// Thick Kenyan honey tea — rich golden amber, thick-looking & forgiving.
   static const LiquidSpec honeyTea = LiquidSpec(
     id: 'honey_tea',
     name: 'Honey Tea',
@@ -115,8 +115,8 @@ class LiquidSpec {
     foamDecay: 0.70,
     fizz: 0.0,
     steam: 0.65,
-    colorStops: <int>[0xFFFFDC73, 0xFFE39417, 0xFF9C5407],
-    flavorText: 'Dawa Honey Tea — thick, golden, and forgiving on bumps.',
+    colorStops: <int>[0xFFFFCD57, 0xFFE38E12, 0xFFA34E04],
+    flavorText: 'Dawa Honey Tea — thick amber gold, slow and steady.',
     viscosity: 0.00055,
   );
 
