@@ -1,0 +1,59 @@
+{
+  "id": "lamu_dhow",
+  "worldNumber": 4,
+  "name": "Lamu Dhow",
+  "subtitle": "Coastal lateen sails, turquoise swells & salt-air spray",
+  "defaultDrinkId": "water",
+  "defaultShapeId": "paperCup",
+  "defaultCustomer": "curiousTourist",
+  "groundType": "dhow_deck",
+  "ambientParticle": "sea_spray",
+  "palette": {
+    "skyTop": "#58C8E0",
+    "skyBottom": "#E4FAF8",
+    "celestial": "#FFE67E",
+    "accentPrimary": "#169E8E",
+    "accentSecondary": "#F4A922",
+    "groundPrimary": "#C98B4B",
+    "groundSecondary": "#9E6630",
+    "ink": "#26211D"
+  },
+  "layers": [
+    {
+      "id": "coastal_horizon",
+      "scrollFactor": 0.12,
+      "tileWidth": 520.0,
+      "baseHeightFrac": 0.32,
+      "colorHex": "#95DFD8",
+      "windowColorHex": "#FFFFFF",
+      "trimColorHex": "#52BEB6",
+      "generator": "hill_skyline",
+      "seed": 401,
+      "count": 4
+    },
+    {
+      "id": "mangrove_palms",
+      "scrollFactor": 0.30,
+      "tileWidth": 460.0,
+      "baseHeightFrac": 0.42,
+      "colorHex": "#2C8E75",
+      "windowColorHex": "#FFF4CE",
+      "trimColorHex": "#1F6B57",
+      "generator": "palm",
+      "seed": 402,
+      "count": 4
+    },
+    {
+      "id": "distant_dhows",
+      "scrollFactor": 0.54,
+      "tileWidth": 480.0,
+      "baseHeightFrac": 0.46,
+      "colorHex": "#FFF8E8",
+      "windowColorHex": "#F4A922",
+      "trimColorHex": "#8C582B",
+      "generator": "dhow_sails",
+      "seed": 403,
+      "count": 3
+    }
+  ]
+}

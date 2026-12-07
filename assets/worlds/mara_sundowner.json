@@ -1,0 +1,59 @@
+{
+  "id": "mara_sundowner",
+  "worldNumber": 5,
+  "name": "Mara Sundowner",
+  "subtitle": "Golden savannah dusk, flat-top acacias & warm fireflies",
+  "defaultDrinkId": "honey_tea",
+  "defaultShapeId": "tumbler",
+  "defaultCustomer": "strictAuntie",
+  "groundType": "savannah_trail",
+  "ambientParticle": "fireflies",
+  "palette": {
+    "skyTop": "#E47E4D",
+    "skyBottom": "#FFE29A",
+    "celestial": "#FFF2B2",
+    "accentPrimary": "#F4A922",
+    "accentSecondary": "#8B4D2B",
+    "groundPrimary": "#C97D45",
+    "groundSecondary": "#9E5929",
+    "ink": "#26211D"
+  },
+  "layers": [
+    {
+      "id": "savannah_ridges",
+      "scrollFactor": 0.14,
+      "tileWidth": 520.0,
+      "baseHeightFrac": 0.38,
+      "colorHex": "#C86B46",
+      "windowColorHex": "#FFD87D",
+      "trimColorHex": "#9F4E30",
+      "generator": "hill_skyline",
+      "seed": 501,
+      "count": 4
+    },
+    {
+      "id": "mara_acacias",
+      "scrollFactor": 0.38,
+      "tileWidth": 460.0,
+      "baseHeightFrac": 0.50,
+      "colorHex": "#4C382A",
+      "windowColorHex": "#FFCA5B",
+      "trimColorHex": "#7A5236",
+      "generator": "acacia",
+      "seed": 502,
+      "count": 4
+    },
+    {
+      "id": "safari_tents",
+      "scrollFactor": 0.62,
+      "tileWidth": 480.0,
+      "baseHeightFrac": 0.34,
+      "colorHex": "#EED8B4",
+      "windowColorHex": "#FFBE42",
+      "trimColorHex": "#8C582B",
+      "generator": "tents",
+      "seed": 503,
+      "count": 3
+    }
+  ]
+}

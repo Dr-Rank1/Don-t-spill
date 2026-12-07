@@ -1,0 +1,59 @@
+{
+  "id": "harambee_wedding",
+  "worldNumber": 3,
+  "name": "Harambee Wedding",
+  "subtitle": "Festive garden marquees, dancing guests & drifting confetti",
+  "defaultDrinkId": "honey_tea",
+  "defaultShapeId": "mug",
+  "defaultCustomer": "divaBride",
+  "groundType": "garden_turf",
+  "ambientParticle": "confetti",
+  "palette": {
+    "skyTop": "#8AE0C8",
+    "skyBottom": "#FFF6DC",
+    "celestial": "#FFE680",
+    "accentPrimary": "#E85D3F",
+    "accentSecondary": "#169E8E",
+    "groundPrimary": "#69B568",
+    "groundSecondary": "#F4D178",
+    "ink": "#26211D"
+  },
+  "layers": [
+    {
+      "id": "garden_hills",
+      "scrollFactor": 0.14,
+      "tileWidth": 520.0,
+      "baseHeightFrac": 0.36,
+      "colorHex": "#A6D9A5",
+      "windowColorHex": "#FFF3C4",
+      "trimColorHex": "#81BF80",
+      "generator": "hill_skyline",
+      "seed": 301,
+      "count": 4
+    },
+    {
+      "id": "garden_palms",
+      "scrollFactor": 0.34,
+      "tileWidth": 440.0,
+      "baseHeightFrac": 0.48,
+      "colorHex": "#3B8C5B",
+      "windowColorHex": "#FFE680",
+      "trimColorHex": "#296943",
+      "generator": "palm",
+      "seed": 302,
+      "count": 4
+    },
+    {
+      "id": "wedding_tents",
+      "scrollFactor": 0.60,
+      "tileWidth": 460.0,
+      "baseHeightFrac": 0.38,
+      "colorHex": "#FFF8EA",
+      "windowColorHex": "#E85D3F",
+      "trimColorHex": "#F4A922",
+      "generator": "tents",
+      "seed": 303,
+      "count": 3
+    }
+  ]
+}

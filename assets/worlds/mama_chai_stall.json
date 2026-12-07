@@ -1,0 +1,72 @@
+{
+  "id": "mama_chai_stall",
+  "worldNumber": 1,
+  "name": "Mama's Chai Stall",
+  "subtitle": "Sunlit Nairobi sidewalks, street awnings & morning dust",
+  "defaultDrinkId": "chai",
+  "defaultShapeId": "tallGlass",
+  "defaultCustomer": "patientMzee",
+  "groundType": "sidewalk",
+  "ambientParticle": "dust",
+  "palette": {
+    "skyTop": "#7FD6DE",
+    "skyBottom": "#FFF5DB",
+    "celestial": "#FFE074",
+    "accentPrimary": "#F4A922",
+    "accentSecondary": "#169E8E",
+    "groundPrimary": "#E9D6B6",
+    "groundSecondary": "#D4B88C",
+    "ink": "#26211D"
+  },
+  "layers": [
+    {
+      "id": "sky_hills",
+      "scrollFactor": 0.12,
+      "tileWidth": 520.0,
+      "baseHeightFrac": 0.42,
+      "colorHex": "#BFE5DC",
+      "windowColorHex": "#FFE074",
+      "trimColorHex": "#9CCDC4",
+      "generator": "hill_skyline",
+      "seed": 101,
+      "count": 4
+    },
+    {
+      "id": "city_blocks",
+      "scrollFactor": 0.28,
+      "tileWidth": 460.0,
+      "baseHeightFrac": 0.56,
+      "colorHex": "#E8C38E",
+      "windowColorHex": "#FFF5D6",
+      "trimColorHex": "#D18D4E",
+      "generator": "buildings",
+      "seed": 102,
+      "count": 5
+    },
+    {
+      "id": "street_canopy",
+      "scrollFactor": 0.48,
+      "tileWidth": 440.0,
+      "baseHeightFrac": 0.48,
+      "colorHex": "#3E8E6E",
+      "windowColorHex": "#F4A922",
+      "trimColorHex": "#E85D3F",
+      "generator": "acacia",
+      "secondaryGenerator": "tents",
+      "seed": 103,
+      "count": 4
+    },
+    {
+      "id": "passing_matatus",
+      "scrollFactor": 0.68,
+      "tileWidth": 540.0,
+      "baseHeightFrac": 0.22,
+      "colorHex": "#169E8E",
+      "windowColorHex": "#FFF9E6",
+      "trimColorHex": "#F4A922",
+      "generator": "matatu",
+      "seed": 104,
+      "count": 2
+    }
+  ]
+}

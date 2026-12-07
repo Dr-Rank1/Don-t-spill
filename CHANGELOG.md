@@ -2,6 +2,15 @@
 
 All notable changes to **Don't Spill** will be documented in this file.
 
+## [0.5.0] - 2026-12-07
+### Added
+- Created world data definitions for all 6 chapters under `assets/worlds/` (`mama_chai_stall.json` polished for World 1, plus `matatu_ride.json`, `harambee_wedding.json`, `lamu_dhow.json`, `mara_sundowner.json`, `orbit_cafe.json`) and registered `assets/worlds/` in `pubspec.yaml`.
+- Added `lib/data/world_spec.dart` (`WorldSpec`, `WorldPalette`, `ParallaxLayerSpec`, `GroundType`, `AmbientParticleType`, `PropGeneratorType`, `WorldCatalog`) parsing world palettes, 3–4 parallax layers, procedural generators (buildings with windows, matatus, tents, acacias, palms, dhow sails, stars/planets), ground tracks, and ambient particles (`dust`, `confetti`, `sea_spray`, `fireflies`, `floating_debris`).
+- Implemented pure-Dart `lib/sim/walk_cycle.dart` (`WalkCycle`, `FootfallEvent`, `WalkCycleState`) synchronizing walking gait phase, volume-preserving squash-and-stretch, and speed-scaled footfall vertical impulses (`HandModel.applyVerticalJolt`), `lib/sim/stage_camera.dart` (`StageCamera` look-ahead, slosh tension zoom-in, and delivery pull-out), and `lib/sim/character_state.dart` (`WaiterExpression`, `WaiterOutfitSkin`, `CustomerArchetype`, `CustomerReaction`).
+- Built `lib/render/stage_painter.dart` (`StageBackdropPainter`, `ParallaxLayerPainter` budgeted `<= 40` draw operations per layer via batched paths & precreated `Paint`s, `StageGroundPainter`, `AmbientParticleSystem`, and `RepaintBoundary`-isolated `StageViewport`), `lib/render/waiter_painter.dart` (`WaiterPainter` & `WaiterFigureRenderer` built from circles & rounded rects carrying the live rotating glass/liquid), and `lib/render/customer_painter.dart` (all 6 blob personalities + delivery table + 5 reactions).
+- Built `StageGalleryController` (`lib/game/stage_gallery_controller.dart`) and `StageGalleryScreen` (`lib/ui/dev/stage_gallery_screen.dart`) accessible via **Stage Lab** on `HelloGlassScreen`, featuring 6-world switching, expression/skin/customer/reaction inspection, scripted 30 s World 1 walk, and World 1 per-tier timing benchmarks (`High: 1.245 ms`, `Medium: 1.070 ms`, `Low: 0.753 ms`).
+- Added unit, draw-budget (`<= 40` ops), 30 s World 1 simulation, and 6-world golden tests (`73/73` passing).
+
 ## [0.4.0] - 2026-12-07
 ### Added
 - Implemented pure-Dart `lib/sim/hand_model.dart` (`HandModel`, `TrayState`, `CalibrationData`, `AssistSettings`, `SipEvent`) with `1.5°` dead zone, `±40°` clamp, second-order wrist spring (`14 rad/s`, `0.7` damping), damped disturbance oscillator (`applyImpulse`, `applyForce`, `applyVerticalJolt`, `setContinuous`), pitch walking pace (`0.6x–1.6x` with `±5°` neutral zone and `dv/dt` slosh acceleration scaled for `LiquidSim`), and hold Emergency Sip (~6%/s drain down to `20%` floor).

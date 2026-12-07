@@ -1,0 +1,59 @@
+{
+  "id": "orbit_cafe",
+  "worldNumber": 6,
+  "name": "Orbit Cafe",
+  "subtitle": "Low-Earth observation deck, planets & drifting zero-G flecks",
+  "defaultDrinkId": "soda",
+  "defaultShapeId": "tallGlass",
+  "defaultCustomer": "hungryKid",
+  "groundType": "orbit_station",
+  "ambientParticle": "floating_debris",
+  "palette": {
+    "skyTop": "#1B2848",
+    "skyBottom": "#357B8E",
+    "celestial": "#FFE082",
+    "accentPrimary": "#52E5D5",
+    "accentSecondary": "#F4A922",
+    "groundPrimary": "#485975",
+    "groundSecondary": "#2F3E58",
+    "ink": "#1B212E"
+  },
+  "layers": [
+    {
+      "id": "deep_cosmos",
+      "scrollFactor": 0.08,
+      "tileWidth": 520.0,
+      "baseHeightFrac": 0.80,
+      "colorHex": "#FFF5CE",
+      "windowColorHex": "#52E5D5",
+      "trimColorHex": "#F4A922",
+      "generator": "stars_and_planets",
+      "seed": 601,
+      "count": 16
+    },
+    {
+      "id": "orbital_towers",
+      "scrollFactor": 0.30,
+      "tileWidth": 460.0,
+      "baseHeightFrac": 0.50,
+      "colorHex": "#2C4563",
+      "windowColorHex": "#6FF7E8",
+      "trimColorHex": "#F4A922",
+      "generator": "buildings",
+      "seed": 602,
+      "count": 5
+    },
+    {
+      "id": "cupola_pods",
+      "scrollFactor": 0.56,
+      "tileWidth": 460.0,
+      "baseHeightFrac": 0.34,
+      "colorHex": "#7A93B2",
+      "windowColorHex": "#FFE082",
+      "trimColorHex": "#52E5D5",
+      "generator": "tents",
+      "seed": 603,
+      "count": 3
+    }
+  ]
+}

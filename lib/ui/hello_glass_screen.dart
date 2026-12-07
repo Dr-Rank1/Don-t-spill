@@ -8,6 +8,7 @@ import '../render/glass_painter.dart';
 import 'dev/debug_tilt_controls.dart';
 import 'dev/render_gallery_screen.dart';
 import 'dev/sim_lab_screen.dart';
+import 'dev/stage_gallery_screen.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 
@@ -53,6 +54,20 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
     }
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => const RenderGalleryScreen()),
+    );
+    await controller.resumeFromNavigation();
+  }
+
+  Future<void> _openStageLab(
+    BuildContext context,
+    HelloGlassController controller,
+  ) async {
+    await controller.suspendForNavigation();
+    if (!context.mounted) {
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const StageGalleryScreen()),
     );
     await controller.resumeFromNavigation();
   }
@@ -114,6 +129,8 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                                   _openSimLab(context, controller),
                               onOpenRenderLab: () =>
                                   _openRenderLab(context, controller),
+                              onOpenStageLab: () =>
+                                  _openStageLab(context, controller),
                               onOpenSettings: () =>
                                   _openSettings(context, controller),
                             ),
@@ -153,6 +170,8 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                                 _openSimLab(context, controller),
                             onOpenRenderLab: () =>
                                 _openRenderLab(context, controller),
+                            onOpenStageLab: () =>
+                                _openStageLab(context, controller),
                             onOpenSettings: () =>
                                 _openSettings(context, controller),
                           ),
@@ -191,6 +210,7 @@ class _HeaderBar extends StatelessWidget {
     required this.showDevButtons,
     required this.onOpenSimLab,
     required this.onOpenRenderLab,
+    required this.onOpenStageLab,
     required this.onOpenSettings,
   });
 
@@ -198,6 +218,7 @@ class _HeaderBar extends StatelessWidget {
   final bool showDevButtons;
   final VoidCallback onOpenSimLab;
   final VoidCallback onOpenRenderLab;
+  final VoidCallback onOpenStageLab;
   final VoidCallback onOpenSettings;
 
   @override
@@ -283,6 +304,15 @@ class _HeaderBar extends StatelessWidget {
                     compact: true,
                     semanticLabel: 'Open Render Lab',
                     onPressed: onOpenRenderLab,
+                  ),
+                  PressableButton(
+                    key: const Key('open_stage_lab_button'),
+                    label: 'Stage Lab',
+                    icon: Icons.landscape_rounded,
+                    variant: PressableButtonVariant.primary,
+                    compact: true,
+                    semanticLabel: 'Open Stage Lab',
+                    onPressed: onOpenStageLab,
                   ),
                   PressableButton(
                     key: const Key('open_sim_lab_button'),

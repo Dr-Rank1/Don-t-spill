@@ -1,0 +1,59 @@
+{
+  "id": "matatu_ride",
+  "worldNumber": 2,
+  "name": "Matatu Ride",
+  "subtitle": "Ngong Road neon stripes, city blur & rattling speed bumps",
+  "defaultDrinkId": "soda",
+  "defaultShapeId": "tumbler",
+  "defaultCustomer": "impatientBoda",
+  "groundType": "matatu_aisle",
+  "ambientParticle": "dust",
+  "palette": {
+    "skyTop": "#64C2D8",
+    "skyBottom": "#FFECC4",
+    "celestial": "#FFD55A",
+    "accentPrimary": "#FF7A2F",
+    "accentSecondary": "#148B7E",
+    "groundPrimary": "#3D3A45",
+    "groundSecondary": "#F4A922",
+    "ink": "#26211D"
+  },
+  "layers": [
+    {
+      "id": "ngong_skyline",
+      "scrollFactor": 0.18,
+      "tileWidth": 500.0,
+      "baseHeightFrac": 0.58,
+      "colorHex": "#9EB8C6",
+      "windowColorHex": "#FFEAA8",
+      "trimColorHex": "#7899AB",
+      "generator": "buildings",
+      "seed": 201,
+      "count": 6
+    },
+    {
+      "id": "roadside_palms",
+      "scrollFactor": 0.44,
+      "tileWidth": 420.0,
+      "baseHeightFrac": 0.44,
+      "colorHex": "#2C8A78",
+      "windowColorHex": "#FFD55A",
+      "trimColorHex": "#1E6658",
+      "generator": "palm",
+      "seed": 202,
+      "count": 4
+    },
+    {
+      "id": "convoy_matatus",
+      "scrollFactor": 0.72,
+      "tileWidth": 520.0,
+      "baseHeightFrac": 0.28,
+      "colorHex": "#FF7A2F",
+      "windowColorHex": "#DDF8FF",
+      "trimColorHex": "#F4A922",
+      "generator": "matatu",
+      "seed": 203,
+      "count": 2
+    }
+  ]
+}

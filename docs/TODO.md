@@ -12,11 +12,12 @@ Items intentionally deferred from Milestone 1 so there are no silent placeholder
 - [x] Implement `GlassPainter` with 4 vessel shapes (`Tumbler`, `Mug`, `Tall Glass`, `Paper Cup`) and back-wall -> liquid -> front-glass compositing.
 - [x] Implement Tier A Catmull-Rom `LiquidPainter` and Tier B GLSL `shaders/liquid.frag` (`FragmentProgram` with 8 `vec4` uniforms and silent Tier A fallback).
 - [x] Implement object-pooled `ParticleSystem` (80 cap), floor splat decals, puddle growth, edge drips > 90% rim, and `QualityTier` (`high`, `medium`, `low`).
-- [ ] Implement procedural Baraka character (circles + rounded rects) and walking gait animation coupled to pitch pace.
-- [ ] Implement customer reaction animations ("Safi sana!", "Eish!", "Pole!").
+- [x] Implement procedural Baraka character (circles + rounded rects) and walking gait animation coupled to pitch pace.
+- [x] Implement customer reaction animations ("Safi sana!", "Eish!", "Pole!").
 
 ## Levels, Worlds & Progression (`lib/data/`, `assets/levels/`, `assets/worlds/`)
-- [ ] Define level & hazard telegraph (>= 1.2 s lead time) data schemas and world definitions for all 6 worlds.
+- [x] Author all 6 world visual specs (`assets/worlds/*.json`) with palettes, 3–4 parallax layers (`<= 40` draw ops), ground surfaces, and ambient particles.
+- [ ] Define level & hazard telegraph (>= 1.2 s lead time) course schemas and world progression logic.
 - [ ] Implement drink & cup presets (chai glass, coconut bowl, demitasse, orbit bulb) and star/tip unlock progression.
 
 ## Audio (`lib/audio/`, `tool/`)

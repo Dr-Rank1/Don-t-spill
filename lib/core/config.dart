@@ -384,3 +384,47 @@ abstract final class SensorFallbackConfig {
   /// Startup grace period before assuming missing accelerometer hardware.
   static const Duration sensorStartupTimeout = Duration(milliseconds: 1500);
 }
+
+/// Tunables for parallax stages, step impulses, camera dynamics, and budgets.
+abstract final class StageConfig {
+  /// Hard upper limit of draw calls permitted per parallax layer.
+  static const int maxDrawOpsPerParallaxLayer = 40;
+
+  /// World distance walked per second at 1.0x pace (logical pixels/sec).
+  static const double baseWalkPixelsPerSec = 135.0;
+
+  /// Base vertical footfall jolt at 1.0x pace (m/s^2) fed to [HandModel].
+  static const double baseStepImpulseAccelY = 1.65;
+
+  /// Multiplier scaling footfall jolt magnitude with walking speed (`0.6x..1.6x`).
+  static const double stepImpulseSpeedScale = 1.45;
+
+  /// Peak squash-and-stretch factor at footfall contact (`1.0 +/- amp`).
+  static const double walkSquashStretchAmp = 0.085;
+
+  /// Baseline camera horizontal lead distance (world px ahead of Baraka).
+  static const double cameraBaseLookAheadPx = 44.0;
+
+  /// Additional camera look-ahead multiplied by `(paceMultiplier - 1.0)`.
+  static const double cameraSpeedLookAheadPx = 38.0;
+
+  /// Exponential smoothing rate (1/s) for camera position and zoom.
+  static const double cameraSmoothingRate = 5.5;
+
+  /// Neutral camera zoom factor while walking calmly.
+  static const double cameraBaseZoom = 1.0;
+
+  /// Maximum cinematic zoom-in factor when `sloshEnergy` peaks at 1.0.
+  static const double cameraMaxTensionZoom = 1.15;
+
+  /// Camera pull-out zoom factor when framing Baraka + Customer at delivery.
+  static const double cameraDeliveryZoom = 0.86;
+
+  /// Ambient particle counts per [QualityTier].
+  static const int ambientParticlesHigh = 28;
+  static const int ambientParticlesMedium = 16;
+  static const int ambientParticlesLow = 6;
+
+  /// World walk duration used for scripted World 1 verification walks (seconds).
+  static const double world1WalkDurationSeconds = 30.0;
+}

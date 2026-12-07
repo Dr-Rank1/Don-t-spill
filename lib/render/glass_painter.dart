@@ -19,6 +19,7 @@ class GlassGeometry {
   GlassGeometry({
     required this.spec,
     required this.pxPerMeter,
+    double trayPaddingPx = 26.0,
   }) : interiorHeightPx = spec.rimHeightMeters * pxPerMeter,
        baseWidthPx = spec.interiorWidthMeters * pxPerMeter,
        topHalfWidthPx =
@@ -80,7 +81,7 @@ class GlassGeometry {
       )
       ..close();
 
-    trayHalfWidthPx = math.max(topHalfWidthPx, bottomHalfWidthPx) + 26.0;
+    trayHalfWidthPx = math.max(topHalfWidthPx, bottomHalfWidthPx) + trayPaddingPx;
   }
 
   /// Source shape specification.
@@ -133,12 +134,17 @@ class GlassPainter {
     required Size canvasSize,
     required GlassShape shape,
     double heightOccupancy = 0.56,
+    double trayPaddingPx = 26.0,
   }) {
     final shapeSpec = GlassShapeSpec.forShape(shape);
     final unit = math.min(canvasSize.width, canvasSize.height);
     final pxPerMeter =
         (unit * heightOccupancy) / math.max(0.08, shapeSpec.rimHeightMeters);
-    return GlassGeometry(spec: shapeSpec, pxPerMeter: pxPerMeter);
+    return GlassGeometry(
+      spec: shapeSpec,
+      pxPerMeter: pxPerMeter,
+      trayPaddingPx: trayPaddingPx,
+    );
   }
 
   /// Draws soft ground shadow directly under the tilted tray pivot.
