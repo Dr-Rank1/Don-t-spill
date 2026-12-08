@@ -28,8 +28,9 @@ Items intentionally deferred from Milestone 1 so there are no silent placeholder
 ## App Shell, Onboarding, Localization & HUD (`lib/ui/`)
 - [x] Build `1.5 s` animated liquid Splash, first-launch `Calibration -> Level 1` onboarding, interactive Tutorial Levels 1–3 coach marks, sloshing liquid-glyph Home, 6-world Map, Level Select grid, Pre-Level card, left Liquid Vial, spirit-level Steady-o-meter, Result Slosh Chart, Shop, and EN/Kiswahili zero-codegen localization.
 - [x] Build Endless Marathon (200 m checkpoints, Top 10), Daily Delivery (`YYYYMMDD` UTC seed, 1 official + practice, streak, PNG Share Card via `share_plus`), 2-player Pass-and-Play Relay + Podium, and 20 shape-drawn Achievements.
-- [ ] Back `SaveStore` (`lib/data/save_store.dart`) plus `PlayerProgress`/`PlayerSettings` with `shared_preferences` or local JSON file persistence across full cold process restarts (currently persisted across app session & tests via `InMemorySaveStore` stub).
+- [x] Back `SaveStore` (`lib/data/save_store.dart`), `PlayerProgress`, `PlayerSettings`, `ReplayProgress`, and `LocalStats` with atomic versioned JSON persistence (`lib/core/save_service.dart`, `save.tmp -> flush -> save.bak -> save.json` via `path_provider` on `dart:io`, `v0 -> v1` migrations, and checksum recovery).
 
 ## Monetization & Platform (`lib/monetization/`, `integration_test/`)
-- [ ] Define non-intrusive tip-jar / cosmetic unlock hooks in `lib/monetization/`.
+- [x] Integrate AdMob + UMP EEA/UK consent flow (`lib/monetization/ad_service.dart`), strict non-predatory ad policy checks, gitignored `lib/core/ad_ids.dart` with `ad_ids.example.dart`, and local `AnalyticsService` / `LocalStats` (`lib/core/local_stats.dart` + `lib/ui/dev/heatmap_screen.dart`).
+- [ ] One-time `"No interstitials"` IAP unlock (stretch goal — do not build yet).
 - [ ] Add `integration_test/` portrait gameplay smoke tests and Android release APK size (< 25 MB) + frame-time (< 10 ms) + RAM (< 90 MB) profiling on 2 GB target hardware.

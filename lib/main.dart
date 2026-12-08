@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import 'audio/audio_service.dart';
 import 'audio/haptics_service.dart';
 import 'core/config.dart';
+import 'core/local_stats.dart';
+import 'core/save_service.dart';
 import 'core/tilt_source.dart';
 import 'data/game_catalog.dart';
 import 'data/level_spec.dart';
@@ -16,6 +18,7 @@ import 'game/hello_glass_controller.dart';
 import 'game/player_progress.dart';
 import 'game/player_settings.dart';
 import 'game/replay_progress.dart';
+import 'monetization/ad_service.dart';
 import 'ui/calibration_screen.dart';
 import 'ui/game_screen.dart';
 import 'ui/hello_glass_screen.dart';
@@ -65,6 +68,9 @@ class DontSpillApp extends StatefulWidget {
     this.progressFactory,
     this.replayProgressFactory,
     this.saveStore,
+    this.saveService,
+    this.localStats,
+    this.adService,
     this.audioService,
     this.hapticsService,
     this.autoInitServices = true,
@@ -100,6 +106,15 @@ class DontSpillApp extends StatefulWidget {
   /// Optional persistent save store injected for testing.
   final SaveStore? saveStore;
 
+  /// Optional atomic save service override for tests.
+  final SaveService? saveService;
+
+  /// Optional local tuning stats override for tests.
+  final LocalStats? localStats;
+
+  /// Optional AdMob monetization service override for tests.
+  final AdService? adService;
+
   /// Optional audio service override (used in headless tests).
   final AudioService? audioService;
 
@@ -118,6 +133,9 @@ class _DontSpillAppState extends State<DontSpillApp> {
   late final PlayerSettings _settings;
   late final PlayerProgress _progress;
   late final ReplayProgress _replayProgress;
+  late final SaveService _saveService;
+  late final LocalStats _localStats;
+  late final AdService _adService;
   late final AudioService _audio;
   late final HapticsService _haptics;
 
@@ -129,6 +147,10 @@ class _DontSpillAppState extends State<DontSpillApp> {
     _replayProgress =
         widget.replayProgressFactory?.call() ??
         ReplayProgress(store: widget.saveStore);
+    _saveService = widget.saveService ?? SaveService();
+    _localStats = widget.localStats ?? LocalStats();
+    _adService =
+        widget.adService ?? AdService(analytics: _localStats);
     _audio = widget.audioService ?? AudioService();
     _haptics = widget.hapticsService ?? HapticsService();
     _settings.addListener(_syncAudioAndHaptics);
@@ -151,6 +173,37 @@ class _DontSpillAppState extends State<DontSpillApp> {
     } catch (_) {
       // Built-in defaults already active if assets unavailable.
     }
+
+    try {
+      final loadRes = await _saveService.loadInto(
+        progress: _progress,
+        settings: _settings,
+        replay: _replayProgress,
+        localStats: _localStats,
+      );
+      _saveService.attachModels(
+        progress: _progress,
+        settings: _settings,
+        replay: _replayProgress,
+        localStats: _localStats,
+      );
+      if (loadRes.shouldShowRestoreBackupToast && mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final navCtx = _navKey.currentContext;
+          if (navCtx != null && _saveService.consumeRestoreBackupToast()) {
+            ScaffoldMessenger.maybeOf(navCtx)?.showSnackBar(
+              SnackBar(
+                content: Text(_settings.strings.t('save_restored_backup')),
+                backgroundColor: AppColors.coastalTealDark,
+              ),
+            );
+          }
+        });
+      }
+    } catch (_) {
+      // Safe fallback: default state remains usable cleanly.
+    }
+
     final isTestBinding = WidgetsBinding.instance.runtimeType
         .toString()
         .contains('Test');
@@ -159,6 +212,7 @@ class _DontSpillAppState extends State<DontSpillApp> {
     }
     await _haptics.init();
     await _audio.init();
+    unawaited(_adService.initializeWithConsent());
     _syncAudioAndHaptics();
   }
 
@@ -223,6 +277,8 @@ class _DontSpillAppState extends State<DontSpillApp> {
   @override
   void dispose() {
     _settings.removeListener(_syncAudioAndHaptics);
+    unawaited(_saveService.dispose());
+    _adService.dispose();
     unawaited(_audio.dispose());
     _haptics.cancelAll();
     super.dispose();
@@ -235,6 +291,12 @@ class _DontSpillAppState extends State<DontSpillApp> {
         ChangeNotifierProvider<PlayerSettings>.value(value: _settings),
         ChangeNotifierProvider<PlayerProgress>.value(value: _progress),
         ChangeNotifierProvider<ReplayProgress>.value(value: _replayProgress),
+        ChangeNotifierProvider<LocalStats>.value(value: _localStats),
+        Provider<AnalyticsService>.value(
+          value: _localStats.asAnalyticsService(),
+        ),
+        Provider<SaveService>.value(value: _saveService),
+        ChangeNotifierProvider<AdService>.value(value: _adService),
         Provider<AudioService>.value(value: _audio),
         Provider<HapticsService>.value(value: _haptics),
         Provider<TiltSource Function()?>.value(

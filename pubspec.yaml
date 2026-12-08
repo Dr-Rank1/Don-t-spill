@@ -11,6 +11,8 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_soloud: 5.5.2
+  google_mobile_ads: 9.2.0
+  path_provider: 2.1.6
   provider: 6.1.5+1
   sensors_plus: 7.1.1
   share_plus: 13.3.1

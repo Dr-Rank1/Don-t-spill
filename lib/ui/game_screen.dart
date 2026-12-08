@@ -9,6 +9,8 @@ import 'package:provider/provider.dart';
 import '../audio/audio_service.dart';
 import '../audio/haptics_service.dart';
 import '../core/config.dart';
+import '../core/local_stats.dart';
+import '../core/save_service.dart';
 import '../core/tilt_source.dart';
 import '../data/level_spec.dart';
 import '../data/world_spec.dart';
@@ -19,6 +21,7 @@ import '../game/player_progress.dart';
 import '../game/player_settings.dart';
 import '../game/replay_progress.dart';
 import '../game/scoring.dart';
+import '../monetization/ad_service.dart';
 import '../render/customer_painter.dart';
 import '../render/hazard_painter.dart';
 import '../render/hud_painters.dart';
@@ -235,6 +238,7 @@ class _GameScreenState extends State<GameScreen> {
             winStreak: _winStreak,
             isMarathon: widget.isMarathonMode,
             marathonSeed: widget.marathonSeed,
+            analytics: context.read<LocalStats?>(),
           );
       if (!_timingsRegistered) {
         SchedulerBinding.instance.addTimingsCallback(_onFrameTimings);
@@ -356,6 +360,8 @@ class _GameScreenState extends State<GameScreen> {
     }
     final progress = context.read<PlayerProgress?>();
     final replay = context.read<ReplayProgress?>();
+    final saveService = context.read<SaveService?>();
+    final adService = context.read<AdService?>();
     final runKey = '${score.levelId}_${score.elapsedSeconds.toStringAsFixed(3)}';
     if (_lastCreditedRunKey == runKey) {
       return;
@@ -394,6 +400,20 @@ class _GameScreenState extends State<GameScreen> {
           bestStarsByLevel: progress?.bestStarsByLevel ?? const <String, int>{},
         );
       }
+
+      // Autosave immediately on level completion/end.
+      unawaited(saveService?.autosaveImmediate());
+
+      // Evaluate natural-break interstitial policy strictly (never on fail/Daily/1-5/<3min).
+      unawaited(
+        adService?.maybeShowInterstitialAfterCompletion(
+          levelId: runner.level.id,
+          isCompleted: score.isCleared,
+          isDailyShare: widget.isDailyMode,
+          runDurationSeconds: score.elapsedSeconds,
+        ),
+      );
+
       final toast = replay?.consumeNextUnlockedToast();
       if (toast != null && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1129,6 +1149,7 @@ class _ScoringResultOverlay extends StatefulWidget {
 class _ScoringResultOverlayState extends State<_ScoringResultOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _anim;
+  bool _hasDoubledTips = false;
 
   @override
   void initState() {
@@ -1368,6 +1389,11 @@ class _ScoringResultOverlayState extends State<_ScoringResultOverlay>
                             ),
                           ],
                         ),
+                        ..._buildOptionalRewardedSection(
+                          context: context,
+                          score: score,
+                          strings: strings,
+                        ),
                       ],
                     ),
                   );
@@ -1388,6 +1414,121 @@ class _ScoringResultOverlayState extends State<_ScoringResultOverlay>
           ),
       ],
     );
+  }
+
+  List<Widget> _buildOptionalRewardedSection({
+    required BuildContext context,
+    required LevelScore score,
+    required AppStrings strings,
+  }) {
+    if (widget.onRelayFinish != null) {
+      return const <Widget>[];
+    }
+    final adService = context.watch<AdService?>();
+    if (adService == null) {
+      return const <Widget>[];
+    }
+    final runner = widget.runner;
+    final progress = context.read<PlayerProgress?>();
+    final saveService = context.read<SaveService?>();
+
+    if (score.didSpillFail && runner.canOfferRewardedRefill) {
+      final decision = adService.canShowRewardedNow(
+        placement: RewardedPlacement.refillAndContinue,
+        levelId: runner.level.id,
+        hasUsedRefillThisAttempt: runner.hasUsedRewardedRefill,
+        hasCheckpointForRefill: true,
+      );
+      if (decision.allowed) {
+        return <Widget>[
+          const SizedBox(height: 16),
+          PressableButton(
+            key: const Key('game_refill_continue_button'),
+            label: strings.t('ad_refill_continue'),
+            icon: Icons.play_circle_filled_rounded,
+            variant: PressableButtonVariant.secondary,
+            compact: true,
+            onPressed: () {
+              unawaited(
+                adService.showRewarded(
+                  placement: RewardedPlacement.refillAndContinue,
+                  levelId: runner.level.id,
+                  hasUsedRefillThisAttempt: runner.hasUsedRewardedRefill,
+                  hasCheckpointForRefill: true,
+                  onRewardEarned: () {
+                    runner.refillAndContinueFromCheckpoint(
+                      targetFillFraction: AdPolicy.refillContinueTargetFraction,
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+        ];
+      }
+      if (decision.reason == AdService.unavailableLabel) {
+        return <Widget>[
+          const SizedBox(height: 16),
+          Text(
+            strings.t('ad_unavailable'),
+            key: const Key('game_ad_unavailable_text'),
+            style: AppTypography.label.copyWith(fontSize: 11),
+            textAlign: TextAlign.center,
+          ),
+        ];
+      }
+      return const <Widget>[];
+    }
+
+    if (score.isCleared && score.tips > 0 && !_hasDoubledTips) {
+      final decision = adService.canShowRewardedNow(
+        placement: RewardedPlacement.doubleTips,
+        levelId: runner.level.id,
+        hasDoubledTipsThisResult: _hasDoubledTips,
+      );
+      if (decision.allowed) {
+        return <Widget>[
+          const SizedBox(height: 16),
+          PressableButton(
+            key: const Key('game_double_tips_button'),
+            label: strings.t('ad_double_tips', <String, String>{
+              'tips': '${score.tips}',
+            }),
+            icon: Icons.monetization_on_rounded,
+            variant: PressableButtonVariant.secondary,
+            compact: true,
+            onPressed: () {
+              unawaited(
+                adService.showRewarded(
+                  placement: RewardedPlacement.doubleTips,
+                  levelId: runner.level.id,
+                  hasDoubledTipsThisResult: _hasDoubledTips,
+                  onRewardEarned: () {
+                    if (mounted) {
+                      setState(() => _hasDoubledTips = true);
+                    }
+                    progress?.grantBonusTips(score.tips);
+                    unawaited(saveService?.autosaveImmediate());
+                  },
+                ),
+              );
+            },
+          ),
+        ];
+      }
+      if (decision.reason == AdService.unavailableLabel) {
+        return <Widget>[
+          const SizedBox(height: 16),
+          Text(
+            strings.t('ad_unavailable'),
+            key: const Key('game_ad_unavailable_text'),
+            style: AppTypography.label.copyWith(fontSize: 11),
+            textAlign: TextAlign.center,
+          ),
+        ];
+      }
+    }
+    return const <Widget>[];
   }
 }
 

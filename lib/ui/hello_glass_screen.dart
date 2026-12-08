@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../audio/audio_service.dart';
 import '../core/config.dart';
+import '../core/save_service.dart';
 import '../game/hello_glass_controller.dart';
 import '../game/player_progress.dart';
 import '../game/player_settings.dart';
@@ -13,6 +14,7 @@ import '../render/glass_painter.dart';
 import '../render/liquid_title_painter.dart';
 import 'achievements_screen.dart';
 import 'daily_screen.dart';
+import 'dev/heatmap_screen.dart';
 import 'dev/render_gallery_screen.dart';
 import 'dev/sim_lab_screen.dart';
 import 'dev/stage_gallery_screen.dart';
@@ -135,6 +137,23 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                   );
                 },
               ),
+              const SizedBox(height: AppSpacing.xs),
+              PressableButton(
+                key: const Key('open_heatmap_button'),
+                label: 'Spill Heatmap (Local Analytics)',
+                icon: Icons.bar_chart_rounded,
+                variant: PressableButtonVariant.secondary,
+                onPressed: () {
+                  Navigator.of(sheetCtx).pop();
+                  unawaited(
+                    _pushSuspended(
+                      context,
+                      controller,
+                      const HeatmapScreen(),
+                    ),
+                  );
+                },
+              ),
             ],
           ),
         ),
@@ -147,6 +166,19 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
     final controller = context.read<HelloGlassController>();
     final settings = context.watch<PlayerSettings>();
     final progress = context.watch<PlayerProgress?>();
+    final saveService = context.read<SaveService?>();
+    if (saveService != null && saveService.consumeRestoreBackupToast()) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              content: Text(settings.strings.t('save_restored_backup')),
+              backgroundColor: AppColors.coastalTealDark,
+            ),
+          );
+        }
+      });
+    }
     final strings = settings.strings;
     final showLabs = kDebugMode || controller.isDebugSource;
 

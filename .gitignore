@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Real production AdMob unit IDs (fallback to Google test IDs if absent)
+lib/core/ad_ids.dart

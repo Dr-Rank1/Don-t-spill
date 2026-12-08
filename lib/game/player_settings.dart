@@ -258,4 +258,63 @@ class PlayerSettings extends ChangeNotifier {
     _tutorialSkipped = false;
     notifyListeners();
   }
+
+  /// Serializes all player settings into a JSON map.
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'neutralRollRad': _calibration.neutralRollRad,
+    'neutralPitchRad': _calibration.neutralPitchRad,
+    'isCalibrated': _calibration.isCalibrated,
+    'steadyAssistLevel': _assist.steadyAssistLevel,
+    'sensitivity': _assist.sensitivity,
+    'invertRoll': _assist.invertRoll,
+    'leftHandMirror': _assist.leftHandMirror,
+    'hapticsEnabled': _hapticsEnabled,
+    'sloshHapticsEnabled': _sloshHapticsEnabled,
+    'footstepHapticsEnabled': _footstepHapticsEnabled,
+    'sfxMuted': _sfxMuted,
+    'musicMuted': _musicMuted,
+    'sfxVolume': _sfxVolume,
+    'musicVolume': _musicVolume,
+    'qualityTier': _qualityTier.name,
+    'language': _language.name,
+    'hasCompletedFirstLaunch': _hasCompletedFirstLaunch,
+    'tutorialSkipped': _tutorialSkipped,
+  };
+
+  /// Restores player settings cleanly from validated [json].
+  void applyJson(Map<String, dynamic> json) {
+    _calibration = CalibrationData(
+      neutralRollRad: (json['neutralRollRad'] as num?)?.toDouble() ?? 0.0,
+      neutralPitchRad: (json['neutralPitchRad'] as num?)?.toDouble() ?? 0.0,
+      isCalibrated: json['isCalibrated'] as bool? ?? false,
+    );
+    _assist = AssistSettings(
+      steadyAssistLevel: (json['steadyAssistLevel'] as num?)?.toInt() ?? 0,
+      sensitivity: (json['sensitivity'] as num?)?.toDouble() ?? 1.0,
+      invertRoll: json['invertRoll'] as bool? ?? false,
+      leftHandMirror: json['leftHandMirror'] as bool? ?? false,
+    );
+    _hapticsEnabled = json['hapticsEnabled'] as bool? ?? true;
+    _sloshHapticsEnabled = json['sloshHapticsEnabled'] as bool? ?? true;
+    _footstepHapticsEnabled = json['footstepHapticsEnabled'] as bool? ?? true;
+    _sfxMuted = json['sfxMuted'] as bool? ?? false;
+    _musicMuted = json['musicMuted'] as bool? ?? false;
+    _sfxVolume = ((json['sfxVolume'] as num?)?.toDouble() ?? 0.85).clamp(0.0, 1.0);
+    _musicVolume =
+        ((json['musicVolume'] as num?)?.toDouble() ?? 0.65).clamp(0.0, 1.0);
+    final tierName = json['qualityTier'] as String? ?? QualityTier.high.name;
+    _qualityTier = QualityTier.values.firstWhere(
+      (e) => e.name == tierName,
+      orElse: () => QualityTier.high,
+    );
+    final langName = json['language'] as String? ?? AppLanguage.en.name;
+    _language = AppLanguage.values.firstWhere(
+      (e) => e.name == langName,
+      orElse: () => AppLanguage.en,
+    );
+    _hasCompletedFirstLaunch =
+        json['hasCompletedFirstLaunch'] as bool? ?? false;
+    _tutorialSkipped = json['tutorialSkipped'] as bool? ?? false;
+    notifyListeners();
+  }
 }

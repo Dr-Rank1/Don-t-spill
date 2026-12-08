@@ -109,6 +109,13 @@ class ReplayProgress extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Hydrates [snapshot] directly and synchronizes the backing [SaveStore].
+  void applySnapshot(SaveSnapshot snapshot) {
+    _snapshot = snapshot;
+    _store.saveSnapshot(snapshot);
+    notifyListeners();
+  }
+
   /// Records a completed or banked Endless Marathon run into the local Top 10.
   ({
     MarathonScoreEntry entry,

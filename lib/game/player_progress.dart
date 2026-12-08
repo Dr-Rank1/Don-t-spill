@@ -46,6 +46,7 @@ class PlayerProgress extends ChangeNotifier {
   GlassShape? _selectedCupOverride;
   String _selectedTrayId = TraySpec.standard.id;
   PerkType _selectedPerk = PerkType.none;
+  int? _lastDailyGiftUtcDay;
 
   /// Canonical progression star gates for all 6 world chapters.
   static const Map<String, int> worldStarGates = <String, int>{
@@ -177,6 +178,38 @@ class PlayerProgress extends ChangeNotifier {
 
   /// Current spendable tip coins.
   int get tipsBalance => _tipsBalance;
+
+  /// Last UTC `YYYYMMDD` calendar day a free daily shop gift was claimed.
+  int? get lastDailyGiftUtcDay => _lastDailyGiftUtcDay;
+
+  /// True if today's UTC free daily shop gift can still be claimed.
+  bool canClaimDailyShopGift([DateTime? nowUtc]) {
+    final d = (nowUtc ?? DateTime.now()).toUtc();
+    final key = d.year * 10000 + d.month * 100 + d.day;
+    return _lastDailyGiftUtcDay != key;
+  }
+
+  /// Grants optional rewarded ad bonus tips (or doubles tips on result screen).
+  void grantBonusTips(int amount) {
+    if (amount <= 0) {
+      return;
+    }
+    _tipsBalance += amount;
+    notifyListeners();
+  }
+
+  /// Records claiming today's free daily shop gift for [giftTips] coins.
+  bool claimDailyShopGift({int giftTips = 60, DateTime? nowUtc}) {
+    final d = (nowUtc ?? DateTime.now()).toUtc();
+    final key = d.year * 10000 + d.month * 100 + d.day;
+    if (_lastDailyGiftUtcDay == key) {
+      return false;
+    }
+    _lastDailyGiftUtcDay = key;
+    _tipsBalance += giftTips;
+    notifyListeners();
+    return true;
+  }
 
   /// Sum of best star counts across all completed campaign levels.
   int get totalStars =>
@@ -328,7 +361,74 @@ class PlayerProgress extends ChangeNotifier {
     _selectedCupOverride = null;
     _selectedTrayId = TraySpec.standard.id;
     _selectedPerk = PerkType.none;
+    _lastDailyGiftUtcDay = null;
     _seedDefaultUnlocks();
+    notifyListeners();
+  }
+
+  /// Serializes progression wallet, unlocks, best stars/percentages, and loadout.
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'tipsBalance': _tipsBalance,
+    'devUnlockAll': _devUnlockAll,
+    'unlockedDrinks': _unlockedDrinkIds.toList(growable: false),
+    'unlockedCups': _unlockedCupIds.toList(growable: false),
+    'unlockedTrays': _unlockedTrayIds.toList(growable: false),
+    'unlockedPerks': _unlockedPerkIds.toList(growable: false),
+    'bestStars': _bestStarsByLevel,
+    'bestPercent': _bestPercentByLevel,
+    'selectedDrinkOverrideId': _selectedDrinkOverrideId,
+    'selectedCupOverride': _selectedCupOverride?.name,
+    'selectedTrayId': _selectedTrayId,
+    'selectedPerk': _selectedPerk.name,
+    'lastDailyGiftUtcDay': _lastDailyGiftUtcDay,
+  };
+
+  /// Hydrates progression strictly from validated [json] payload.
+  void applyJson(Map<String, dynamic> json) {
+    _tipsBalance = (json['tipsBalance'] as num).toInt();
+    _devUnlockAll = json['devUnlockAll'] as bool? ?? false;
+
+    _unlockedDrinkIds
+      ..clear()
+      ..addAll((json['unlockedDrinks'] as List<dynamic>).map((e) => '$e'));
+    _unlockedCupIds
+      ..clear()
+      ..addAll((json['unlockedCups'] as List<dynamic>).map((e) => '$e'));
+    _unlockedTrayIds
+      ..clear()
+      ..addAll((json['unlockedTrays'] as List<dynamic>).map((e) => '$e'));
+    _unlockedPerkIds
+      ..clear()
+      ..addAll((json['unlockedPerks'] as List<dynamic>).map((e) => '$e'));
+    _seedDefaultUnlocks();
+
+    _bestStarsByLevel.clear();
+    final starsRaw = json['bestStars'] as Map<String, dynamic>? ?? const <String, dynamic>{};
+    starsRaw.forEach((k, v) {
+      _bestStarsByLevel[k] = (v as num).toInt().clamp(0, 3);
+    });
+
+    _bestPercentByLevel.clear();
+    final pctRaw = json['bestPercent'] as Map<String, dynamic>? ?? const <String, dynamic>{};
+    pctRaw.forEach((k, v) {
+      _bestPercentByLevel[k] = (v as num).toDouble().clamp(0.0, 1.0);
+    });
+
+    _selectedDrinkOverrideId = json['selectedDrinkOverrideId'] as String?;
+    final cupName = json['selectedCupOverride'] as String?;
+    _selectedCupOverride = cupName == null
+        ? null
+        : GlassShape.values.cast<GlassShape?>().firstWhere(
+            (e) => e?.name == cupName,
+            orElse: () => null,
+          );
+    _selectedTrayId = json['selectedTrayId'] as String? ?? TraySpec.standard.id;
+    final perkName = json['selectedPerk'] as String? ?? PerkType.none.name;
+    _selectedPerk = PerkType.values.firstWhere(
+      (e) => e.name == perkName,
+      orElse: () => PerkType.none,
+    );
+    _lastDailyGiftUtcDay = (json['lastDailyGiftUtcDay'] as num?)?.toInt();
     notifyListeners();
   }
 }

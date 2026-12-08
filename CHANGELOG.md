@@ -2,6 +2,20 @@
 
 All notable changes to **Don't Spill** will be documented in this file.
 
+## [0.11.0] - 2026-12-08
+### Added
+- **Non-Predatory AdMob & UMP Consent (`lib/monetization/ad_service.dart`, `lib/core/ad_ids.example.dart`, `.gitignore`, `android/app/src/main/AndroidManifest.xml`, `android/app/build.gradle.kts`)**:
+  - Added `google_mobile_ads: 9.2.0` (`minSdk = maxOf(23, flutter.minSdkVersion)` and official Google Mobile Ads test `APPLICATION_ID`), EEA/UK UMP consent flow (`ConsentInformation` / `ConsentForm`) before first ad load, and preloaded `InterstitialAd`/`RewardedAd` queue.
+  - Added `AdUnitIds` guaranteeing Google official TEST unit IDs in debug (`kDebugMode`) and clean fallback when gitignored `lib/core/ad_ids.dart` is absent.
+  - Enforced strict UX fairness via `AdPolicy`: zero ads in campaign levels 1–5 or first `180 s` of play; interstitials only after a completed level (never after fail or Daily share), every 4th completion, minimum `120 s` cooldown, and `180 s` suppression after rewarded ads; optional labeled rewarded placements (`"Refill & continue"` to `70%` once per attempt via `LevelRunner.refillAndContinueFromCheckpoint`, `"Double tips"` on Result, and `"Free Daily Gift"` `+60¢` in Shop); zero gameplay banners; `16 dp` safe ad button margins; graceful `"Ad unavailable, try later"` fallback.
+- **Atomic Versioned JSON Persistence (`lib/core/save_service.dart`, `lib/core/save_storage_stub.dart`, `lib/core/save_storage_io.dart`)**:
+  - Replaced session-only persistence with `v1` versioned JSON storage (`path_provider: 2.1.6` app documents dir on `dart:io`, memory fallback on Web) written atomically (`save.tmp -> flush -> save.bak backup -> rename save.json`) with deterministic 16-hex-char checksums (`FNV-1a` + `Adler-32`).
+  - Implemented `save.json -> save.bak -> freshProfile` recovery with non-destructive `"Restored saved progress from backup."` snackbar notice, `migrate(vN -> vN+1)` (`v0 -> v1` + multi-step testability), immediate autosave on completions/purchases, and `400 ms` debounced autosave on settings edits.
+- **Offline Tuning Analytics & Dev Heatmap (`lib/core/local_stats.dart`, `lib/ui/dev/heatmap_screen.dart`)**:
+  - Added pure-local `AnalyticsService` / `LocalStats` recording per-level `attempts`, `fails`, `failXPositions`, `finalPercents`, `steadinessSamples`, 10-bin `spillBins`, and `firstSpillHazards`, plus a Dev Labs `HeatmapScreen` charting per-level spill density bars (`360x800` responsive).
+- Updated `docs/TODO.md` to mark atomic JSON persistence complete and track the future one-time `"No interstitials"` IAP stretch item.
+- Added comprehensive verification suites in `test/core/save_service_test.dart`, `test/monetization/ad_policy_and_service_test.dart`, and `test/core/local_stats_and_heatmap_test.dart` (`129/129` tests passing, zero analyzer issues).
+
 ## [0.10.0] - 2026-12-08
 ### Added
 - **Save Layer (`lib/data/save_store.dart`, `lib/game/replay_progress.dart`)**: Pure-Dart JSON-serializable `SaveStore` abstraction (`InMemorySaveStore` session store, `DailyCalendar` UTC math, Marathon leaderboard & Achievement persistence cleanly separated for one-swap disk/`SharedPreferences` storage in `docs/TODO.md`).

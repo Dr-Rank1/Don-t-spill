@@ -10,6 +10,7 @@ import '../audio/audio_service.dart';
 import '../audio/haptics_service.dart';
 import '../core/config.dart';
 import '../core/game_loop.dart';
+import '../core/local_stats.dart';
 import '../core/tilt_source.dart';
 import '../data/level_spec.dart';
 import '../data/save_store.dart';
@@ -114,6 +115,7 @@ class LevelRunner extends ChangeNotifier {
     bool isMarathon = false,
     int marathonSeed = 2026,
     double performanceBudgetMs = 10.5,
+    AnalyticsService? analytics,
   }) : // ignore: prefer_initializing_formals
        _level = level,
        // ignore: prefer_initializing_formals
@@ -137,7 +139,9 @@ class LevelRunner extends ChangeNotifier {
        // ignore: prefer_initializing_formals
        _marathonSeed = marathonSeed,
        // ignore: prefer_initializing_formals
-       _performanceBudgetMs = performanceBudgetMs {
+       _performanceBudgetMs = performanceBudgetMs,
+       // ignore: prefer_initializing_formals
+       _analytics = analytics {
     _tiltSource =
         tiltSource ??
         createTiltSource(
@@ -159,6 +163,7 @@ class LevelRunner extends ChangeNotifier {
   final LevelWakelockToggler _wakelockToggler;
   final AudioService? _audio;
   final HapticsService? _haptics;
+  final AnalyticsService? _analytics;
   final HandModel _hand = HandModel(enableWalkingBob: false);
   final WalkCycle _walkCycle = WalkCycle();
   final StageCamera _camera = StageCamera();
@@ -212,6 +217,8 @@ class LevelRunner extends ChangeNotifier {
   bool _monkeyArmedAt100 = false;
   bool _survivedMonkeyAmbushAt100 = false;
   bool _anyCupUnder20Fail = false;
+  bool _hasUsedRewardedRefill = false;
+  String? _firstSpillHazard;
 
   LevelRunStatus _status = LevelRunStatus.playing;
   double _distanceMeters = 0.0;
@@ -312,6 +319,9 @@ class LevelRunner extends ChangeNotifier {
   bool get didPerformanceDowngrade => _didPerformanceDowngrade;
   bool get survivedMonkeyAmbushAt100 => _survivedMonkeyAmbushAt100;
   bool get anyCupUnder20Fail => _anyCupUnder20Fail;
+  bool get hasUsedRewardedRefill => _hasUsedRewardedRefill;
+  bool get canOfferRewardedRefill =>
+      !_hasUsedRewardedRefill && !_isMarathon && !_level.isTrayOfThree;
   double get effectiveRemainingFraction {
     if (_cupSims.length <= 1) {
       return _sim.effectiveRemainingFraction;
@@ -500,6 +510,9 @@ class LevelRunner extends ChangeNotifier {
     _monkeyArmedAt100 = false;
     _survivedMonkeyAmbushAt100 = false;
     _anyCupUnder20Fail = false;
+    _hasUsedRewardedRefill = false;
+    _firstSpillHazard = null;
+    _analytics?.logLevelAttemptStart(levelId: _level.id);
     _hand.reset();
     _debugTilt?.reset();
     _bot.reset();
@@ -714,6 +727,67 @@ class LevelRunner extends ChangeNotifier {
       _loop.resume();
     }
     notifyListeners();
+  }
+
+  /// Restores fill to [targetFillFraction] (`70%`) from the last checkpoint
+  /// after an optional rewarded `"Refill & continue"` ad (once per attempt).
+  bool refillAndContinueFromCheckpoint({double targetFillFraction = 0.70}) {
+    if (!canOfferRewardedRefill) {
+      return false;
+    }
+    _hasUsedRewardedRefill = true;
+    final cp = _checkpoint;
+    final anchorDist = cp?.distanceMeters ?? 0.0;
+    final anchorElapsed = cp?.elapsedSeconds ?? _elapsedSeconds;
+
+    _sim = LiquidSim.fromShape(
+      shape: _activeCup,
+      spec: _activeDrink,
+      qualityTier: _qualityTier,
+      initialFillFraction: _level.fill,
+    );
+    final refillVol = (_sim.initialVolume * targetFillFraction.clamp(0.25, 0.95))
+        .clamp(0.0, _sim.rimVolume);
+    final refillH = (refillVol / _sim.widthMeters).clamp(
+      0.0,
+      _sim.rimHeightMeters,
+    );
+    _sim.setColumnHeightsForTest(
+      List<double>.filled(_sim.columns, refillH),
+    );
+    _cupSims = <LiquidSim>[_sim];
+    _cupPrevHeights = <Float64List>[Float64List.fromList(_sim.heights)];
+    _cupRenderHeights = <Float64List>[Float64List.fromList(_sim.heights)];
+    _cupPrevFoam = <Float64List>[Float64List.fromList(_sim.foam)];
+    _cupRenderFoam = <Float64List>[Float64List.fromList(_sim.foam)];
+    _renderHeights = _cupRenderHeights[0];
+    _renderFoam = _cupRenderFoam[0];
+
+    _hazards = HazardEngine(
+      events: _level.events
+          .where((e) => e.atMeters >= anchorDist - 0.5)
+          .toList(growable: false),
+      lengthMeters: _level.lengthMeters,
+      ambientFatigueStrength: _level.ambientFatigueStrength,
+      seed: _level.id.hashCode,
+    );
+    _hand.reset();
+    _debugTilt?.reset();
+    _bot.reset();
+    _walkCycle.reset();
+    _particles.clear();
+    _juice.reset();
+    _distanceMeters = anchorDist;
+    _elapsedSeconds = anchorElapsed;
+    _status = LevelRunStatus.playing;
+    _finalScore = null;
+    _syncLoopTimeScale();
+    if (_loop.isPaused) {
+      _loop.resume();
+    }
+    unawaited(_wakelockToggler(true));
+    notifyListeners();
+    return true;
   }
 
   /// Pauses simulation, releases wakelock, and pauses stage audio/haptics.
@@ -1244,6 +1318,21 @@ class LevelRunner extends ChangeNotifier {
     }
     final unblockedDeltaSpill = totalSpilledAfterCoaster - prevSpilled;
     if (unblockedDeltaSpill > 0.0) {
+      var activeHazardName = 'balance_drift';
+      for (final tele in _hazards.visibleTelegraphs) {
+        if (tele.isActive || tele.distanceAheadMeters <= 1.2) {
+          activeHazardName = tele.spec.type.jsonName;
+          break;
+        }
+      }
+      _firstSpillHazard ??= activeHazardName;
+      _analytics?.logSpillEvent(
+        levelId: _level.id,
+        normalizedCourseX: _isMarathon
+            ? courseProgress
+            : (_distanceMeters / math.max(1.0, _level.lengthMeters)),
+        hazardType: activeHazardName,
+      );
       if (_spillMarkCount < _spillMarkSeconds.length &&
           (_spillMarkCount == 0 ||
               _elapsedSeconds - _spillMarkSeconds[_spillMarkCount - 1] >=
@@ -1389,6 +1478,17 @@ class LevelRunner extends ChangeNotifier {
         : LevelRunStatus.delivered;
     _loop.timeScale = GameLoopConfig.defaultTimeScale;
     _finalScore = _computeCurrentScore(didSpillFail: didSpillFail);
+
+    _analytics?.logLevelEnded(
+      levelId: _level.id,
+      finalPercent: _finalScore!.finalPercent,
+      steadiness: _finalScore!.steadiness,
+      didSpillFail: didSpillFail,
+      failXNorm: didSpillFail
+          ? (_distanceMeters / math.max(1.0, _level.lengthMeters))
+          : null,
+      firstSpillHazard: _firstSpillHazard,
+    );
 
     if (didSpillFail) {
       _audio?.playFailSweep();

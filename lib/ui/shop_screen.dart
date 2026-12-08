@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../audio/audio_service.dart';
 import '../core/config.dart';
+import '../core/local_stats.dart';
+import '../core/save_service.dart';
 import '../data/game_catalog.dart';
 import '../game/player_progress.dart';
 import '../game/player_settings.dart';
+import '../monetization/ad_service.dart';
 import '../sim/glass_shape.dart';
 import '../sim/perk_spec.dart';
 import 'strings.dart';
@@ -28,12 +33,18 @@ class _ShopScreenState extends State<ShopScreen> {
   Widget build(BuildContext context) {
     final settings = context.watch<PlayerSettings>();
     final progress = context.watch<PlayerProgress>();
+    final adService = context.watch<AdService?>();
     final strings = settings.strings;
 
     final allItems = progress.catalog.shopItems;
     final items = _filter == null
         ? allItems
         : allItems.where((i) => i.category == _filter).toList();
+    final giftAvailable = progress.canClaimDailyShopGift();
+    final adCheck = adService?.canShowRewardedNow(
+      placement: RewardedPlacement.shopDailyGift,
+      dailyShopGiftAvailable: giftAvailable,
+    );
 
     return Scaffold(
       key: const Key('shop_screen'),
@@ -88,6 +99,87 @@ class _ShopScreenState extends State<ShopScreen> {
                     ],
                   ),
                   const SizedBox(height: AppSpacing.sm),
+                  if (adService != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                      child: Container(
+                        key: const Key('shop_daily_gift_card'),
+                        padding: const EdgeInsets.all(AppSpacing.sm + 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.warmSand,
+                          borderRadius: BorderRadius.circular(AppRadii.card),
+                          border: Border.all(color: AppColors.ink, width: 2.0),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            const Icon(
+                              Icons.card_giftcard_rounded,
+                              color: AppColors.chaiGoldDark,
+                              size: 28,
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    strings.t('ad_daily_gift_title'),
+                                    style: AppTypography.cardTitle.copyWith(
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  if (adCheck != null &&
+                                      !adCheck.allowed &&
+                                      giftAvailable)
+                                    Text(
+                                      adCheck.reason ==
+                                              AdService.unavailableLabel
+                                          ? strings.t('ad_unavailable')
+                                          : 'Unlocked after 3m of play',
+                                      style: AppTypography.label.copyWith(
+                                        fontSize: 10.5,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            PressableButton(
+                              key: const Key('shop_daily_gift_button'),
+                              label: giftAvailable
+                                  ? strings.t('ad_daily_gift_btn')
+                                  : strings.t('ad_daily_gift_claimed'),
+                              variant: giftAvailable && (adCheck?.allowed ?? false)
+                                  ? PressableButtonVariant.secondary
+                                  : PressableButtonVariant.neutral,
+                              compact: true,
+                              onPressed:
+                                  giftAvailable && (adCheck?.allowed ?? false)
+                                  ? () {
+                                      unawaited(
+                                        adService.showRewarded(
+                                          placement:
+                                              RewardedPlacement.shopDailyGift,
+                                          dailyShopGiftAvailable: giftAvailable,
+                                          onRewardEarned: () {
+                                            progress.claimDailyShopGift(
+                                              giftTips: 60,
+                                            );
+                                            unawaited(
+                                              context
+                                                  .read<SaveService?>()
+                                                  ?.autosaveImmediate(),
+                                            );
+                                          },
+                                        ),
+                                      );
+                                    }
+                                  : null,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   Expanded(
                     child: ListView.separated(
                       itemCount: items.length,
@@ -234,9 +326,19 @@ class _ShopItemCard extends StatelessWidget {
                 ? (equipped ? null : () => _equipItem(context))
                 : (canBuy
                       ? () {
-                          progress.purchase(item);
-                          context.read<AudioService?>()?.playUiPop();
-                          _equipItem(context);
+                          final bought = progress.purchase(item);
+                          if (bought) {
+                            context.read<AudioService?>()?.playUiPop();
+                            context.read<AnalyticsService?>()?.logPurchase(
+                              itemId: item.id,
+                              category: item.category.name,
+                              costTips: item.costTips,
+                            );
+                            unawaited(
+                              context.read<SaveService?>()?.autosaveImmediate(),
+                            );
+                            _equipItem(context);
+                          }
                         }
                       : null),
           ),
