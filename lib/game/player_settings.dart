@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../core/config.dart';
 import '../sim/hand_model.dart';
+import '../ui/strings.dart';
 
-/// Shared player calibration, accessibility, haptics, and audio settings.
+/// Shared player calibration, accessibility, haptics, audio, quality,
+/// language, and first-launch tutorial state.
 class PlayerSettings extends ChangeNotifier {
   /// Creates settings with optional overrides for tests.
   PlayerSettings({
@@ -16,6 +18,10 @@ class PlayerSettings extends ChangeNotifier {
     bool musicMuted = false,
     double sfxVolume = 0.85,
     double musicVolume = 0.65,
+    QualityTier? qualityTier,
+    AppLanguage language = AppLanguage.en,
+    bool hasCompletedFirstLaunch = false,
+    bool tutorialSkipped = false,
   }) : _calibration = initialCalibration,
        _assist = initialAssist,
        // ignore: prefer_initializing_formals
@@ -29,7 +35,14 @@ class PlayerSettings extends ChangeNotifier {
        // ignore: prefer_initializing_formals
        _musicMuted = musicMuted,
        _sfxVolume = sfxVolume.clamp(0.0, 1.0),
-       _musicVolume = musicVolume.clamp(0.0, 1.0);
+       _musicVolume = musicVolume.clamp(0.0, 1.0),
+       _qualityTier = qualityTier ?? RenderQualityConfig.defaultQualityTier,
+       // ignore: prefer_initializing_formals
+       _language = language,
+       // ignore: prefer_initializing_formals
+       _hasCompletedFirstLaunch = hasCompletedFirstLaunch,
+       // ignore: prefer_initializing_formals
+       _tutorialSkipped = tutorialSkipped;
 
   CalibrationData _calibration;
   AssistSettings _assist;
@@ -40,6 +53,10 @@ class PlayerSettings extends ChangeNotifier {
   bool _musicMuted;
   double _sfxVolume;
   double _musicVolume;
+  QualityTier _qualityTier;
+  AppLanguage _language;
+  bool _hasCompletedFirstLaunch;
+  bool _tutorialSkipped;
 
   /// Active hold-angle calibration offsets.
   CalibrationData get calibration => _calibration;
@@ -67,6 +84,21 @@ class PlayerSettings extends ChangeNotifier {
 
   /// Master music gain in `[0, 1]`.
   double get musicVolume => _musicVolume;
+
+  /// Rendering quality preset (`high`, `medium`, `low`).
+  QualityTier get qualityTier => _qualityTier;
+
+  /// Selected UI display language (`en` or `sw`).
+  AppLanguage get language => _language;
+
+  /// Convenience localized strings helper for current [language].
+  AppStrings get strings => AppStrings.of(_language);
+
+  /// True once initial first-launch calibration -> tutorial Level 1 flow ran.
+  bool get hasCompletedFirstLaunch => _hasCompletedFirstLaunch;
+
+  /// True when player dismissed/skipped coach marks on Tutorial Levels 1-3.
+  bool get tutorialSkipped => _tutorialSkipped;
 
   /// Stores new neutral hold offsets from [CalibrationScreen].
   void setCalibration(CalibrationData data) {
@@ -180,6 +212,50 @@ class PlayerSettings extends ChangeNotifier {
       return;
     }
     _musicVolume = clamped;
+    notifyListeners();
+  }
+
+  /// Sets graphics quality tier (`high`, `medium`, `low`).
+  void setQualityTier(QualityTier tier) {
+    if (_qualityTier == tier) {
+      return;
+    }
+    _qualityTier = tier;
+    notifyListeners();
+  }
+
+  /// Switches UI display language (`en` or `sw`).
+  void setLanguage(AppLanguage lang) {
+    if (_language == lang) {
+      return;
+    }
+    _language = lang;
+    notifyListeners();
+  }
+
+  /// Marks the first-launch Calibration -> Level 1 onboarding complete.
+  void completeFirstLaunch() {
+    if (_hasCompletedFirstLaunch) {
+      return;
+    }
+    _hasCompletedFirstLaunch = true;
+    notifyListeners();
+  }
+
+  /// Enables or skips interactive tutorial coach marks on Levels 1-3.
+  void setTutorialSkipped(bool skipped) {
+    if (_tutorialSkipped == skipped) {
+      return;
+    }
+    _tutorialSkipped = skipped;
+    notifyListeners();
+  }
+
+  /// Resets calibration & tutorial onboarding cleanly on full progress wipe.
+  void resetOnboardingAndCalibration() {
+    _calibration = CalibrationData.identity;
+    _hasCompletedFirstLaunch = false;
+    _tutorialSkipped = false;
     notifyListeners();
   }
 }

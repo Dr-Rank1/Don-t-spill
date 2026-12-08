@@ -2,6 +2,19 @@
 
 All notable changes to **Don't Spill** will be documented in this file.
 
+## [0.9.0] - 2026-12-08
+### Added
+- Built the complete game shell around gameplay (`lib/main.dart`, zero loading spinners, `< 1 s` restarts, bottom 40% one-handed control zones, minimum `48 dp` tap targets & `Semantics` in `lib/ui/theme.dart`):
+  - **Splash (`1.5 s`)**: `lib/ui/splash_screen.dart` animating a tumbler filling and sloshing with Chai while silently preloading `WorldCatalog`, `LevelCatalog`, and `GameContentCatalog` into `PlayerProgress`.
+  - **First-Launch Onboarding & Tutorial (`Levels 1–3`)**: Routes first launch directly through `Splash -> Calibration -> Level 1` with no Home menu wall, plus skippable interactive coach marks on Levels 1–3 (`Calibrate & Level Tray`, `Read the Telegraph`, `Pace Control`).
+  - **Home (`lib/ui/hello_glass_screen.dart` + `lib/render/liquid_title_painter.dart`)**: `"DON'T SPILL"` logo rendered as 9 liquid-filled vector letter glyphs that tilt and slosh with phone roll, paired with bottom-40% `Play`, `Daily`, `Shop`, and `Settings` actions.
+  - **World Map (`lib/ui/world_map_screen.dart`) & Level Select (`lib/ui/level_select_screen.dart`)**: Winding 6-world path with star gates, animated mini Baraka sprite at the frontier, and per-world level grids showing earned stars and best remaining `%`.
+  - **Pre-Level Card (`lib/ui/pre_level_card.dart`)**: Procedural customer avatar portrait, ordered drink & Special Order badge, deduplicated hazard preview icons, drink/cup/tray pickers, and one-use perk selector.
+  - **One-Handed HUD (`lib/ui/game_screen.dart` + `lib/render/hud_painters.dart`)**: Left vertical `LiquidVialPainter` with 25% triangle danger notch, bottom spirit-level `SteadyOMeterPainter` (bubble + center rails + non-color status glyphs), Pace indicator, `Hold Sip`, Pause, Order, Bot, and `< 1 s` Retry.
+  - **Result Overlay**: Springy animated stars, `% remaining`, tips roll-up, pre-allocated `SloshHistoryChartPainter` curve with coral spill markers (`LevelRunner.sloshHistory` / `spillMarkSeconds`), prominent `Retry`, `Next`, clipboard `Share`, and `Map`.
+  - **Shop & Localization (`lib/ui/shop_screen.dart`, `lib/ui/strings.dart`, `lib/ui/settings_screen.dart`)**: Category-filtered Shop (drinks, cups, trays, perks), zero-codegen EN/Swahili localization maps, Graphics Quality selector (`High`, `Medium`, `Low`), and Reset Progress confirmation dialog.
+- Added end-to-end widget tests (`test/ui/app_shell_flow_test.dart`: first-launch onboarding `Splash -> Calibration -> Level 1 -> Result -> World Map`, `Home -> Level 1 -> Result`, Shop/Swahili/Quality/Reset, Tutorial L2–L3 coach & skip) and verified all screens at `360x800` in Chrome.
+
 ## [0.8.0] - 2026-12-08
 ### Added
 - Created deterministic procedural audio synthesis script `tool/generate_sfx.dart` writing 25 44.1 kHz 16-bit mono WAV files (`3.66 MB` total, peaks `0.550–0.850`, zero clipping) into `assets/audio/`: 3 viscosity slosh loops (`slosh_thin`, `slosh_medium`, `slosh_thick`), 3 droplet plinks, spill splash, glass clink, 3 surface footsteps (`step_pavement`, `step_turf_deck`, `step_magboot`), 2 UI cues (`ui_pop`, `ui_whoosh`), delivery `success_arpeggio`, comedic `fail_sweep`, 6 ambient world loops, and 4 procedural pentatonic/percussion music loops.

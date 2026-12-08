@@ -188,7 +188,9 @@ void main() {
 
       await tester.pumpWidget(
         DontSpillApp(
+          entryMode: AppEntryMode.homeDirect,
           autoInitServices: false,
+          tiltSourceFactory: () => DebugTiltSource(),
           controllerFactory: () => HelloGlassController(
             tiltSource: DebugTiltSource(),
             wakelockToggler: (_) async {},
@@ -197,11 +199,29 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 50));
 
+      // Home -> World Map -> Continue Shift -> Pre-Level -> GameScreen.
       await tester.tap(find.byKey(const Key('open_play_button')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      // Flush asynchronous rootBundle asset loading for worlds & levels.
+      for (var i = 0; i < 20; i++) {
+        if (find.byKey(const Key('world_map_mini_baraka')).evaluate().isNotEmpty) {
+          break;
+        }
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        });
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+
+      await tester.tap(find.byKey(const Key('map_continue_button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.byKey(const Key('prelevel_start_button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      // Flush asynchronous rootBundle asset & shader loading inside LevelRunner.
       for (var i = 0; i < 15; i++) {
         if (find.byKey(const Key('game_level_title')).evaluate().isNotEmpty) {
           break;
@@ -211,6 +231,10 @@ void main() {
         });
         await tester.pump(const Duration(milliseconds: 20));
       }
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      });
+      await tester.pump();
 
       expect(find.byKey(const Key('game_level_title')), findsOneWidget);
       expect(find.byKey(const Key('level_pill_w1_l01')), findsOneWidget);

@@ -8,6 +8,7 @@ import '../core/tilt_source.dart';
 import '../game/player_progress.dart';
 import '../game/player_settings.dart';
 import 'calibration_screen.dart';
+import 'strings.dart';
 import 'theme.dart';
 
 /// Assist, accessibility, and hold-calibration settings screen.
@@ -25,6 +26,7 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = context.watch<PlayerSettings>();
     final progress = context.watch<PlayerProgress?>();
+    final strings = settings.strings;
     final assist = settings.assist;
     final cal = settings.calibration;
 
@@ -34,6 +36,7 @@ class SettingsScreen extends StatelessWidget {
         .toStringAsFixed(1);
 
     return Scaffold(
+      key: const Key('settings_screen'),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -48,17 +51,18 @@ class SettingsScreen extends StatelessWidget {
                   Row(
                     children: <Widget>[
                       PressableButton(
-                        label: 'Back',
+                        key: const Key('settings_back_button'),
+                        label: strings.t('back'),
                         icon: Icons.arrow_back_rounded,
                         variant: PressableButtonVariant.neutral,
                         compact: true,
                         onPressed: () => Navigator.of(context).maybePop(),
                       ),
                       const SizedBox(width: AppSpacing.sm),
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Settings',
-                          key: Key('settings_title'),
+                          strings.t('settings_title'),
+                          key: const Key('settings_title'),
                           style: AppTypography.displayTitle,
                         ),
                       ),
@@ -66,18 +70,90 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Expanded(
-                    child: ListView(
-                      children: <Widget>[
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
                         _SettingsCard(
-                          title: 'STEADY ASSIST (LEVEL ${assist.steadyAssistLevel})',
-                          subtitle: _assistDescription(assist.steadyAssistLevel),
+                          title: strings.t('settings_language'),
+                          subtitle: strings.t('settings_language_sub'),
+                          child: Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: PressableButton(
+                                  key: const Key('settings_lang_en'),
+                                  label: 'English',
+                                  variant: settings.language == AppLanguage.en
+                                      ? PressableButtonVariant.secondary
+                                      : PressableButtonVariant.neutral,
+                                  compact: true,
+                                  onPressed: () =>
+                                      settings.setLanguage(AppLanguage.en),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.xs),
+                              Expanded(
+                                child: PressableButton(
+                                  key: const Key('settings_lang_sw'),
+                                  label: 'Kiswahili',
+                                  variant: settings.language == AppLanguage.sw
+                                      ? PressableButtonVariant.secondary
+                                      : PressableButtonVariant.neutral,
+                                  compact: true,
+                                  onPressed: () =>
+                                      settings.setLanguage(AppLanguage.sw),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        _SettingsCard(
+                          title: strings.t('settings_quality'),
+                          subtitle: strings.t('settings_quality_sub'),
+                          child: Row(
+                            children: <Widget>[
+                              for (final tier in QualityTier.values) ...<Widget>[
+                                Expanded(
+                                  child: PressableButton(
+                                    key: Key('settings_quality_${tier.name}'),
+                                    label:
+                                        tier.name[0].toUpperCase() +
+                                        tier.name.substring(1),
+                                    variant: settings.qualityTier == tier
+                                        ? PressableButtonVariant.secondary
+                                        : PressableButtonVariant.neutral,
+                                    compact: true,
+                                    onPressed: () =>
+                                        settings.setQualityTier(tier),
+                                  ),
+                                ),
+                                if (tier != QualityTier.low)
+                                  const SizedBox(width: AppSpacing.xs),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        _SettingsCard(
+                          title: strings.t('settings_assist', <String, String>{
+                            'level': '${assist.steadyAssistLevel}',
+                          }),
+                          subtitle: _assistDescription(
+                            assist.steadyAssistLevel,
+                            settings.language,
+                          ),
                           child: Row(
                             children: <Widget>[
                               for (var lvl = 0; lvl <= 3; lvl++) ...<Widget>[
                                 Expanded(
                                   child: PressableButton(
                                     key: Key('assist_level_$lvl'),
-                                    label: lvl == 0 ? 'Off' : '$lvl',
+                                    label: lvl == 0
+                                        ? (settings.language == AppLanguage.sw
+                                              ? 'Zima'
+                                              : 'Off')
+                                        : '$lvl',
                                     variant: assist.steadyAssistLevel == lvl
                                         ? PressableButtonVariant.secondary
                                         : PressableButtonVariant.neutral,
@@ -93,10 +169,15 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                         _SettingsCard(
-                          title:
-                              'SENSITIVITY (${assist.sensitivity.toStringAsFixed(2)}x)',
-                          subtitle:
-                              'Scales how strongly phone roll tilts Baraka\'s tray.',
+                          title: strings.t(
+                            'settings_sensitivity',
+                            <String, String>{
+                              'mult': assist.sensitivity.toStringAsFixed(2),
+                            },
+                          ),
+                          subtitle: settings.language == AppLanguage.sw
+                              ? 'Hupima jinsi kuinama simu kunavyoinamisha sinia.'
+                              : 'Scales how strongly phone roll tilts Baraka\'s tray.',
                           child: Slider(
                             key: const Key('settings_sensitivity_slider'),
                             value: assist.sensitivity,
@@ -107,18 +188,20 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                         _SettingsCard(
-                          title: 'ACCESSIBILITY & HANDEDNESS',
+                          title: strings.t('settings_accessibility'),
                           child: Column(
                             children: <Widget>[
                               SwitchListTile(
                                 key: const Key('settings_invert_switch'),
                                 contentPadding: EdgeInsets.zero,
-                                title: const Text(
-                                  'Invert Roll',
+                                title: Text(
+                                  strings.t('settings_invert'),
                                   style: AppTypography.cardTitle,
                                 ),
-                                subtitle: const Text(
-                                  'Flip left/right tray balance direction.',
+                                subtitle: Text(
+                                  settings.language == AppLanguage.sw
+                                      ? 'Geuza upande wa kushoto/kulia kwa sinia.'
+                                      : 'Flip left/right tray balance direction.',
                                   style: AppTypography.label,
                                 ),
                                 value: assist.invertRoll,
@@ -129,12 +212,14 @@ class SettingsScreen extends StatelessWidget {
                               SwitchListTile(
                                 key: const Key('settings_left_hand_switch'),
                                 contentPadding: EdgeInsets.zero,
-                                title: const Text(
-                                  'Left-Hand Mirror',
+                                title: Text(
+                                  strings.t('settings_mirror'),
                                   style: AppTypography.cardTitle,
                                 ),
-                                subtitle: const Text(
-                                  'Mirrors carry arm leverage and places Sip button on the left.',
+                                subtitle: Text(
+                                  settings.language == AppLanguage.sw
+                                      ? 'Huleta kitufe cha Fyonza upande wa kushoto.'
+                                      : 'Mirrors carry arm leverage and places Sip button on the left.',
                                   style: AppTypography.label,
                                 ),
                                 value: assist.leftHandMirror,
@@ -146,20 +231,23 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                         _SettingsCard(
-                          title: 'HAPTICS & TACTILE FEEDBACK',
-                          subtitle:
-                              'Vibration rumble scales with sloshEnergy and pulses near the rim.',
+                          title: strings.t('settings_haptics'),
+                          subtitle: settings.language == AppLanguage.sw
+                              ? 'Mtetemo unalingana na mtikisiko na hatari ya kumwaga.'
+                              : 'Vibration rumble scales with sloshEnergy and pulses near the rim.',
                           child: Column(
                             children: <Widget>[
                               SwitchListTile(
                                 key: const Key('settings_haptics_switch'),
                                 contentPadding: EdgeInsets.zero,
-                                title: const Text(
-                                  'Enable Haptics',
+                                title: Text(
+                                  strings.t('settings_haptics_all'),
                                   style: AppTypography.cardTitle,
                                 ),
-                                subtitle: const Text(
-                                  'Master toggle for spill, slosh, danger, and delivery haptics.',
+                                subtitle: Text(
+                                  settings.language == AppLanguage.sw
+                                      ? 'Washa au zima mitetemo yote.'
+                                      : 'Master toggle for spill, slosh, danger, and delivery haptics.',
                                   style: AppTypography.label,
                                 ),
                                 value: settings.hapticsEnabled,
@@ -170,12 +258,14 @@ class SettingsScreen extends StatelessWidget {
                               SwitchListTile(
                                 key: const Key('settings_slosh_haptics_switch'),
                                 contentPadding: EdgeInsets.zero,
-                                title: const Text(
-                                  'Slosh & Rim Danger Ticks',
+                                title: Text(
+                                  strings.t('settings_haptics_slosh'),
                                   style: AppTypography.cardTitle,
                                 ),
-                                subtitle: const Text(
-                                  'Continuous slosh vibration plus danger pulse above 90% rim.',
+                                subtitle: Text(
+                                  settings.language == AppLanguage.sw
+                                      ? 'Mtetemo mfululizo na onyo juu ya 90%.'
+                                      : 'Continuous slosh vibration plus danger pulse above 90% rim.',
                                   style: AppTypography.label,
                                 ),
                                 value: settings.sloshHapticsEnabled,
@@ -190,12 +280,14 @@ class SettingsScreen extends StatelessWidget {
                                   'settings_footstep_haptics_switch',
                                 ),
                                 contentPadding: EdgeInsets.zero,
-                                title: const Text(
-                                  'Footstep Ticks',
+                                title: Text(
+                                  strings.t('settings_haptics_steps'),
                                   style: AppTypography.cardTitle,
                                 ),
-                                subtitle: const Text(
-                                  'Subtle tactile tick on every stride footfall.',
+                                subtitle: Text(
+                                  settings.language == AppLanguage.sw
+                                      ? 'Mtetemo mdogo kila Baraka anapopiga hatua.'
+                                      : 'Subtle tactile tick on every stride footfall.',
                                   style: AppTypography.label,
                                 ),
                                 value: settings.footstepHapticsEnabled,
@@ -209,20 +301,21 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                         _SettingsCard(
-                          title: 'AUDIO LAYERS',
-                          subtitle:
-                              'Separate procedural SFX, ambient stage beds, and pentatonic music.',
+                          title: strings.t('settings_audio'),
+                          subtitle: settings.language == AppLanguage.sw
+                              ? 'Dhibiti sauti za mchezo na muziki kando.'
+                              : 'Separate procedural SFX, ambient stage beds, and pentatonic music.',
                           child: Column(
                             children: <Widget>[
                               SwitchListTile(
                                 key: const Key('settings_sfx_mute_switch'),
                                 contentPadding: EdgeInsets.zero,
-                                title: const Text(
-                                  'Mute SFX & Ambience',
+                                title: Text(
+                                  strings.t('settings_sfx_mute'),
                                   style: AppTypography.cardTitle,
                                 ),
                                 subtitle: Text(
-                                  'Slosh loops, splashes, footsteps, and world ambience (${(settings.sfxVolume * 100).round()}%).',
+                                  '${(settings.sfxVolume * 100).round()}%',
                                   style: AppTypography.label,
                                 ),
                                 value: settings.sfxMuted,
@@ -242,12 +335,12 @@ class SettingsScreen extends StatelessWidget {
                               SwitchListTile(
                                 key: const Key('settings_music_mute_switch'),
                                 contentPadding: EdgeInsets.zero,
-                                title: const Text(
-                                  'Mute Music',
+                                title: Text(
+                                  strings.t('settings_music_mute'),
                                   style: AppTypography.cardTitle,
                                 ),
                                 subtitle: Text(
-                                  'Pentatonic chapter grooves with auto event ducking (${(settings.musicVolume * 100).round()}%).',
+                                  '${(settings.musicVolume * 100).round()}%',
                                   style: AppTypography.label,
                                 ),
                                 value: settings.musicMuted,
@@ -269,27 +362,48 @@ class SettingsScreen extends StatelessWidget {
                         if (progress != null) ...<Widget>[
                           const SizedBox(height: AppSpacing.md),
                           _SettingsCard(
-                            title: 'DEV UNLOCKS',
-                            child: SwitchListTile(
-                              key: const Key('settings_dev_unlock_switch'),
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text(
-                                'Unlock All Drinks, Cups & Trays',
-                                style: AppTypography.cardTitle,
-                              ),
-                              subtitle: const Text(
-                                'Bypass tip/star gates for instant loadout testing.',
-                                style: AppTypography.label,
-                              ),
-                              value: progress.devUnlockAll,
-                              activeThumbColor: AppColors.chaiGold,
-                              onChanged: (v) => progress.devUnlockAll = v,
+                            title: strings.t('settings_dev'),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                SwitchListTile(
+                                  key: const Key('settings_dev_unlock_switch'),
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(
+                                    strings.t('settings_dev_unlock'),
+                                    style: AppTypography.cardTitle,
+                                  ),
+                                  subtitle: const Text(
+                                    'Bypass tip/star gates for instant loadout testing.',
+                                    style: AppTypography.label,
+                                  ),
+                                  value: progress.devUnlockAll,
+                                  activeThumbColor: AppColors.chaiGold,
+                                  onChanged: (v) => progress.devUnlockAll = v,
+                                ),
+                                const Divider(color: AppColors.outlineMuted),
+                                PressableButton(
+                                  key: const Key(
+                                    'settings_reset_progress_button',
+                                  ),
+                                  label: strings.t('settings_reset_progress'),
+                                  icon: Icons.delete_forever_rounded,
+                                  variant: PressableButtonVariant.danger,
+                                  compact: true,
+                                  onPressed: () => _confirmResetProgress(
+                                    context,
+                                    progress,
+                                    settings,
+                                    strings,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                         const SizedBox(height: AppSpacing.md),
                         _SettingsCard(
-                          title: 'HOLD CALIBRATION',
+                          title: strings.t('settings_calibration'),
                           subtitle: cal.isCalibrated
                               ? 'Neutral Roll: $neutralRollDeg°  •  Neutral Pitch: $neutralPitchDeg°'
                               : 'Using default flat neutral hold (0.0°, 0.0°).',
@@ -298,7 +412,7 @@ class SettingsScreen extends StatelessWidget {
                               Expanded(
                                 child: PressableButton(
                                   key: const Key('open_calibration_button'),
-                                  label: 'Calibrate Hold',
+                                  label: strings.t('settings_calibrate_btn'),
                                   icon: Icons.screen_rotation_rounded,
                                   variant: PressableButtonVariant.primary,
                                   compact: true,
@@ -317,7 +431,7 @@ class SettingsScreen extends StatelessWidget {
                               const SizedBox(width: AppSpacing.xs),
                               PressableButton(
                                 key: const Key('reset_calibration_button'),
-                                label: 'Reset',
+                                label: strings.t('settings_reset_cal_btn'),
                                 variant: PressableButtonVariant.neutral,
                                 compact: true,
                                 onPressed: cal.isCalibrated
@@ -328,6 +442,7 @@ class SettingsScreen extends StatelessWidget {
                           ),
                         ),
                       ],
+                      ),
                     ),
                   ),
                 ],
@@ -339,12 +454,67 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  static String _assistDescription(int level) => switch (level) {
-    0 => 'Pure manual balance — full bumps and full control.',
-    1 => 'Gentle steadying (22% softer bumps, light auto-level).',
-    2 => 'Helpful steadying (45% softer bumps, moderate auto-level).',
-    _ => 'Maximum steadying (68% softer bumps, strong auto-level).',
-  };
+  Future<void> _confirmResetProgress(
+    BuildContext context,
+    PlayerProgress progress,
+    PlayerSettings settings,
+    AppStrings strings,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dlgCtx) => AlertDialog(
+        key: const Key('reset_progress_dialog'),
+        backgroundColor: AppColors.cardWhite,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.card),
+          side: const BorderSide(color: AppColors.ink, width: 2.5),
+        ),
+        title: Text(
+          strings.t('settings_reset_dialog_title'),
+          style: AppTypography.cardTitle,
+        ),
+        content: Text(
+          strings.t('settings_reset_dialog_body'),
+          style: AppTypography.body,
+        ),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('reset_cancel_button'),
+            onPressed: () => Navigator.of(dlgCtx).pop(false),
+            child: Text(strings.t('cancel')),
+          ),
+          PressableButton(
+            key: const Key('reset_confirm_button'),
+            label: strings.t('confirm'),
+            variant: PressableButtonVariant.danger,
+            compact: true,
+            onPressed: () => Navigator.of(dlgCtx).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      progress.resetProgress();
+      settings.resetOnboardingAndCalibration();
+    }
+  }
+
+  static String _assistDescription(int level, AppLanguage lang) {
+    if (lang == AppLanguage.sw) {
+      return switch (level) {
+        0 => 'Uendeshaji halisi wa mkono — mitikisiko kamili.',
+        1 => 'Msaada mwepesi (hupunguza mitikisiko kwa 22%).',
+        2 => 'Msaada wa kati (hupunguza mitikisiko kwa 45%).',
+        _ => 'Msaada mkubwa (hupunguza mitikisiko kwa 68%).',
+      };
+    }
+    return switch (level) {
+      0 => 'Pure manual balance — full bumps and full control.',
+      1 => 'Gentle steadying (22% softer bumps, light auto-level).',
+      2 => 'Helpful steadying (45% softer bumps, moderate auto-level).',
+      _ => 'Maximum steadying (68% softer bumps, strong auto-level).',
+    };
+  }
 }
 
 class _SettingsCard extends StatelessWidget {

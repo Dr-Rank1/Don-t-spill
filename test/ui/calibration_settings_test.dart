@@ -31,6 +31,7 @@ void main() {
 
         await tester.pumpWidget(
           DontSpillApp(
+            entryMode: AppEntryMode.homeDirect,
             settingsFactory: () => settings,
             controllerFactory: () => HelloGlassController(
               tiltSource: DebugTiltSource(),
@@ -47,16 +48,21 @@ void main() {
 
         expect(find.byKey(const Key('settings_title')), findsOneWidget);
 
-        // Adjust Steady Assist level 2, Invert Roll, and Left-Hand Mirror.
-        await tester.tap(find.byKey(const Key('assist_level_2')));
+        final assist2 = find.byKey(const Key('assist_level_2'));
+        await tester.ensureVisible(assist2);
+        await tester.tap(assist2);
         await tester.pump();
         expect(settings.assist.steadyAssistLevel, equals(2));
 
-        await tester.tap(find.byKey(const Key('settings_invert_switch')));
+        final invertSw = find.byKey(const Key('settings_invert_switch'));
+        await tester.ensureVisible(invertSw);
+        await tester.tap(invertSw);
         await tester.pump();
         expect(settings.assist.invertRoll, isTrue);
 
-        await tester.tap(find.byKey(const Key('settings_left_hand_switch')));
+        final leftSw = find.byKey(const Key('settings_left_hand_switch'));
+        await tester.ensureVisible(leftSw);
+        await tester.tap(leftSw);
         await tester.pump();
         expect(settings.assist.leftHandMirror, isTrue);
 
@@ -133,6 +139,7 @@ void main() {
 
       await tester.pumpWidget(
         DontSpillApp(
+          entryMode: AppEntryMode.homeDirect,
           controllerFactory: () {
             controller = HelloGlassController(
               tiltSource: resilient,

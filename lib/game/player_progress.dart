@@ -6,6 +6,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../data/game_catalog.dart';
+import '../data/level_spec.dart';
+import '../data/world_spec.dart';
 import '../sim/glass_shape.dart';
 import '../sim/liquid_spec.dart';
 import '../sim/perk_spec.dart';
@@ -30,17 +32,30 @@ class PlayerProgress extends ChangeNotifier {
   GameContentCatalog _catalog;
   int _tipsBalance;
   bool _devUnlockAll;
+  List<WorldSpec> _worlds = const <WorldSpec>[];
+  List<LevelSpec> _levels = const <LevelSpec>[];
 
   final Set<String> _unlockedDrinkIds = <String>{};
   final Set<String> _unlockedCupIds = <String>{};
   final Set<String> _unlockedTrayIds = <String>{};
   final Set<String> _unlockedPerkIds = <String>{};
   final Map<String, int> _bestStarsByLevel = <String, int>{};
+  final Map<String, double> _bestPercentByLevel = <String, double>{};
 
   String? _selectedDrinkOverrideId;
   GlassShape? _selectedCupOverride;
   String _selectedTrayId = TraySpec.standard.id;
   PerkType _selectedPerk = PerkType.none;
+
+  /// Canonical progression star gates for all 6 world chapters.
+  static const Map<String, int> worldStarGates = <String, int>{
+    'mama_chai_stall': 0,
+    'matatu_ride': 6,
+    'harambee_wedding': 14,
+    'lamu_dhow': 24,
+    'mara_sundowner': 34,
+    'orbit_cafe': 44,
+  };
 
   void _seedDefaultUnlocks() {
     for (final item in _catalog.shopItems) {
@@ -75,6 +90,89 @@ class PlayerProgress extends ChangeNotifier {
     _catalog = nextCatalog;
     _seedDefaultUnlocks();
     notifyListeners();
+  }
+
+  /// Cached world specs loaded during splash (empty until preloaded).
+  List<WorldSpec> get worlds => _worlds;
+
+  /// Cached campaign level specs loaded during splash (empty until preloaded).
+  List<LevelSpec> get levels => _levels;
+
+  /// Stores preloaded world and level definitions so navigation never shows spinners.
+  void setWorldAndLevelData(List<WorldSpec> worlds, List<LevelSpec> levels) {
+    _worlds = List<WorldSpec>.unmodifiable(worlds);
+    _levels = List<LevelSpec>.unmodifiable(levels);
+    notifyListeners();
+  }
+
+  /// Required total stars to pass the gate into [worldId].
+  int requiredStarsForWorld(String worldId) => worldStarGates[worldId] ?? 0;
+
+  /// True when player has earned enough stars (or dev unlock is active) for [worldId].
+  bool isWorldUnlocked(String worldId) =>
+      _devUnlockAll || totalStars >= requiredStarsForWorld(worldId);
+
+  /// Best delivered liquid fraction `[0..1]` for [levelId], or `null` if unplayed.
+  double? bestPercentForLevel(String levelId) => _bestPercentByLevel[levelId];
+
+  /// Stars earned summed across all campaign levels inside [worldId].
+  int starsInWorld(String worldId) {
+    var sum = 0;
+    for (final l in _levels) {
+      if (l.worldId == worldId) {
+        sum += bestStarsForLevel(l.id);
+      }
+    }
+    return sum;
+  }
+
+  /// Maximum possible stars from authored levels inside [worldId].
+  int maxStarsInWorld(String worldId) {
+    var count = 0;
+    for (final l in _levels) {
+      if (l.worldId == worldId) {
+        count += 3;
+      }
+    }
+    return count;
+  }
+
+  /// Campaign level index in [_levels] where mini Baraka is currently headed.
+  int get currentFrontierLevelIndex {
+    if (_levels.isEmpty) {
+      return 0;
+    }
+    for (var i = 0; i < _levels.length; i++) {
+      final level = _levels[i];
+      if (!isWorldUnlocked(level.worldId)) {
+        return math.max(0, i - 1);
+      }
+      if (bestStarsForLevel(level.id) == 0) {
+        return i;
+      }
+    }
+    return _levels.length - 1;
+  }
+
+  /// Index `0..5` in [_worlds] corresponding to the player's current frontier world.
+  int currentFrontierWorldIndex(List<WorldSpec> worldList) {
+    if (worldList.isEmpty) {
+      return 0;
+    }
+    if (_levels.isNotEmpty) {
+      final frontierWorldId = _levels[currentFrontierLevelIndex].worldId;
+      final idx = worldList.indexWhere((w) => w.id == frontierWorldId);
+      if (idx >= 0) {
+        return idx;
+      }
+    }
+    var highest = 0;
+    for (var i = 0; i < worldList.length; i++) {
+      if (isWorldUnlocked(worldList[i].id)) {
+        highest = i;
+      }
+    }
+    return highest;
   }
 
   /// Current spendable tip coins.
@@ -204,7 +302,29 @@ class PlayerProgress extends ChangeNotifier {
       if (score.stars > prev) {
         _bestStarsByLevel[score.levelId] = score.stars;
       }
+      final prevPct = _bestPercentByLevel[score.levelId] ?? 0.0;
+      if (score.finalPercent > prevPct) {
+        _bestPercentByLevel[score.levelId] = score.finalPercent;
+      }
       notifyListeners();
     }
+  }
+
+  /// Wipes stars, tips, best percentages, and shop unlocks back to starter state.
+  void resetProgress({int starterTips = 120}) {
+    _tipsBalance = starterTips;
+    _devUnlockAll = false;
+    _unlockedDrinkIds.clear();
+    _unlockedCupIds.clear();
+    _unlockedTrayIds.clear();
+    _unlockedPerkIds.clear();
+    _bestStarsByLevel.clear();
+    _bestPercentByLevel.clear();
+    _selectedDrinkOverrideId = null;
+    _selectedCupOverride = null;
+    _selectedTrayId = TraySpec.standard.id;
+    _selectedPerk = PerkType.none;
+    _seedDefaultUnlocks();
+    notifyListeners();
   }
 }

@@ -25,6 +25,10 @@ Items intentionally deferred from Milestone 1 so there are no silent placeholder
 - [x] Create deterministic synthesis script `tool/generate_sfx.dart` producing 25 44.1 kHz 16-bit mono WAV assets (`assets/audio/`, zero clipping).
 - [x] Build pooled `flutter_soloud` audio playback manager (`lib/audio/audio_service.dart`), continuous haptics (`lib/audio/haptics_service.dart`), and hit-stop/slow-mo/shake/vignette/caption/confetti juice (`lib/sim/juice_state.dart`).
 
+## App Shell, Onboarding, Localization & HUD (`lib/ui/`)
+- [x] Build `1.5 s` animated liquid Splash, first-launch `Calibration -> Level 1` onboarding, interactive Tutorial Levels 1–3 coach marks, sloshing liquid-glyph Home, 6-world Map, Level Select grid, Pre-Level card, left Liquid Vial, spirit-level Steady-o-meter, Result Slosh Chart, Shop, and EN/Kiswahili zero-codegen localization.
+- [ ] Persist `PlayerProgress` and `PlayerSettings` across app restarts with local key-value storage (`shared_preferences` or JSON file).
+
 ## Monetization & Platform (`lib/monetization/`, `integration_test/`)
 - [ ] Define non-intrusive tip-jar / cosmetic unlock hooks in `lib/monetization/`.
 - [ ] Add `integration_test/` portrait gameplay smoke tests and Android release APK size (< 25 MB) + frame-time (< 10 ms) + RAM (< 90 MB) profiling on 2 GB target hardware.

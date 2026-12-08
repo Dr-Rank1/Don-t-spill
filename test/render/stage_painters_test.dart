@@ -288,6 +288,7 @@ void main() {
 
       await tester.pumpWidget(
         DontSpillApp(
+          entryMode: AppEntryMode.homeDirect,
           controllerFactory: () => HelloGlassController(
             tiltSource: DebugTiltSource(),
             wakelockToggler: (_) async {},
@@ -296,6 +297,9 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 40));
 
+      await tester.tap(find.byKey(const Key('home_dev_labs_button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.byKey(const Key('open_stage_lab_button')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));

@@ -164,6 +164,7 @@ class PressableButton extends StatefulWidget {
     this.icon,
     this.variant = PressableButtonVariant.primary,
     this.compact = false,
+    this.expand = false,
     this.semanticLabel,
   });
 
@@ -181,6 +182,9 @@ class PressableButton extends StatefulWidget {
 
   /// Uses tighter padding for compact HUD controls.
   final bool compact;
+
+  /// Stretches button horizontally to fill available width.
+  final bool expand;
 
   /// Optional accessibility label override.
   final String? semanticLabel;
@@ -278,63 +282,76 @@ class _PressableButtonState extends State<PressableButton>
       button: true,
       enabled: widget.onPressed != null,
       label: widget.semanticLabel ?? widget.label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => _setPressed(true),
-        onTapUp: (_) {
-          _setPressed(false);
-          widget.onPressed?.call();
-        },
-        onTapCancel: () => _setPressed(false),
-        child: AnimatedBuilder(
-          animation: _scaleAnimation,
-          builder: (context, child) {
-            return Transform.scale(scale: _scaleAnimation.value, child: child);
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minWidth: UiConfig.minTapTargetDp,
+          minHeight: UiConfig.minTapTargetDp,
+        ),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => _setPressed(true),
+          onTapUp: (_) {
+            _setPressed(false);
+            widget.onPressed?.call();
           },
-          child: Padding(
-            padding: EdgeInsets.only(top: topInset),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.fill,
-                borderRadius: BorderRadius.circular(AppRadii.button),
-                border: Border.all(color: AppColors.ink, width: 2.5),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: colors.lip,
-                    offset: Offset(0, lipHeight),
-                    blurRadius: 0,
-                  ),
-                ],
-              ),
+          onTapCancel: () => _setPressed(false),
+          child: Align(
+            alignment: Alignment.center,
+            widthFactor: widget.expand ? null : 1.0,
+            heightFactor: 1.0,
+            child: AnimatedBuilder(
+              animation: _scaleAnimation,
+              builder: (context, child) {
+                return Transform.scale(scale: _scaleAnimation.value, child: child);
+              },
               child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: horizontalPad,
-                  vertical: verticalPad,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    if (widget.icon != null) ...<Widget>[
-                      Icon(
-                        widget.icon,
-                        size: widget.compact ? 16 : 18,
-                        color: colors.foreground,
+                padding: EdgeInsets.only(top: topInset),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.fill,
+                    borderRadius: BorderRadius.circular(AppRadii.button),
+                    border: Border.all(color: AppColors.ink, width: 2.5),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: colors.lip,
+                        offset: Offset(0, lipHeight),
+                        blurRadius: 0,
                       ),
-                      const SizedBox(width: AppSpacing.xs),
                     ],
-                    Flexible(
-                      child: Text(
-                        widget.label,
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                        style: AppTypography.button.copyWith(
-                          color: colors.foreground,
-                          fontSize: widget.compact ? 13 : 14,
-                        ),
-                      ),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: horizontalPad,
+                      vertical: verticalPad,
                     ),
-                  ],
+                    child: Row(
+                      mainAxisSize: widget.expand
+                          ? MainAxisSize.max
+                          : MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        if (widget.icon != null) ...<Widget>[
+                          Icon(
+                            widget.icon,
+                            size: widget.compact ? 16 : 18,
+                            color: colors.foreground,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                        ],
+                        Flexible(
+                          child: Text(
+                            widget.label,
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                            style: AppTypography.button.copyWith(
+                              color: colors.foreground,
+                              fontSize: widget.compact ? 13 : 14,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),

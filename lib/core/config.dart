@@ -120,6 +120,21 @@ abstract final class UiConfig {
   /// Maximum portrait stage width so desktop Chrome mirrors phone proportions.
   static const double maxPortraitStageWidth = 440.0;
 
+  /// Minimum interactive accessibility tap target size (dp).
+  static const double minTapTargetDp = 48.0;
+
+  /// Splash screen liquid fill animation duration.
+  static const Duration splashDuration = Duration(milliseconds: 1500);
+
+  /// Half-width (degrees) of the "level / safe" center zone on Steady-o-meter.
+  static const double steadyLevelHalfAngleDeg = 8.0;
+
+  /// Fixed sample capacity for Result screen slosh-over-time graph.
+  static const int sloshHistoryCapacity = 160;
+
+  /// Interval between recorded slosh history samples (seconds).
+  static const double sloshSampleIntervalSeconds = 0.25;
+
   /// Minimum scale reached when pressing [PressableButton].
   static const double buttonPressScale = 0.93;
 

@@ -7,12 +7,27 @@ import 'package:provider/provider.dart';
 import 'audio/audio_service.dart';
 import 'audio/haptics_service.dart';
 import 'core/config.dart';
+import 'core/tilt_source.dart';
 import 'data/game_catalog.dart';
+import 'data/level_spec.dart';
+import 'data/world_spec.dart';
 import 'game/hello_glass_controller.dart';
 import 'game/player_progress.dart';
 import 'game/player_settings.dart';
+import 'ui/calibration_screen.dart';
+import 'ui/game_screen.dart';
 import 'ui/hello_glass_screen.dart';
+import 'ui/splash_screen.dart';
 import 'ui/theme.dart';
+
+/// Entry routing mode for [DontSpillApp].
+enum AppEntryMode {
+  /// Production flow: 1.5 s Splash -> First-Launch Calibration -> Level 1 (or Home).
+  autoSplash,
+
+  /// Direct launch into Home (used by unit/golden tests targeting Home hub directly).
+  homeDirect,
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,11 +48,16 @@ Future<void> main() async {
 }
 
 /// Root application widget wiring state providers, audio/haptics services,
-/// shop progression catalog, and theme.
+/// shop/world/level preloading (zero spinners), and splash/onboarding shell.
 class DontSpillApp extends StatefulWidget {
   /// Creates the root application, accepting optional factories for tests.
   const DontSpillApp({
     super.key,
+    this.entryMode = AppEntryMode.autoSplash,
+    this.splashDuration = UiConfig.splashDuration,
+    this.calibrationDuration = const Duration(milliseconds: 3000),
+    this.calibrationTiltSourceFactory,
+    this.tiltSourceFactory,
     this.controllerFactory,
     this.settingsFactory,
     this.progressFactory,
@@ -45,6 +65,21 @@ class DontSpillApp extends StatefulWidget {
     this.hapticsService,
     this.autoInitServices = true,
   });
+
+  /// Entry screen routing mode (`autoSplash` in app, `homeDirect` optional for tests).
+  final AppEntryMode entryMode;
+
+  /// Splash duration override (defaults to `1.5 s`).
+  final Duration splashDuration;
+
+  /// Onboarding calibration duration override (defaults to `3.0 s`).
+  final Duration calibrationDuration;
+
+  /// Optional tilt source factory forwarded to first-launch CalibrationScreen.
+  final TiltSource Function()? calibrationTiltSourceFactory;
+
+  /// Optional shared tilt source factory injected for playable [GameScreen] routes.
+  final TiltSource Function()? tiltSourceFactory;
 
   /// Optional controller factory used by widget tests.
   final HelloGlassController Function()? controllerFactory;
@@ -69,6 +104,7 @@ class DontSpillApp extends StatefulWidget {
 }
 
 class _DontSpillAppState extends State<DontSpillApp> {
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   late final PlayerSettings _settings;
   late final PlayerProgress _progress;
   late final AudioService _audio;
@@ -92,14 +128,18 @@ class _DontSpillAppState extends State<DontSpillApp> {
   Future<void> _bootstrapAsync() async {
     try {
       final catalog = await GameCatalogLoader.loadAll();
+      final worlds = await WorldCatalog.loadAll();
+      final levels = await LevelCatalog.loadAll();
       if (mounted) {
         _progress.updateCatalog(catalog);
+        _progress.setWorldAndLevelData(worlds, levels);
       }
     } catch (_) {
       // Built-in defaults already active if assets unavailable.
     }
-    final isTestBinding =
-        WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    final isTestBinding = WidgetsBinding.instance.runtimeType
+        .toString()
+        .contains('Test');
     if (isTestBinding) {
       return;
     }
@@ -122,6 +162,50 @@ class _DontSpillAppState extends State<DontSpillApp> {
     );
   }
 
+  void _handleSplashFinished() {
+    final nav = _navKey.currentState;
+    if (nav == null) {
+      return;
+    }
+    if (!_settings.hasCompletedFirstLaunch) {
+      // First launch goes Splash -> Calibration -> Level 1 directly, no menu wall.
+      nav.pushReplacement<void, void>(
+        MaterialPageRoute<void>(
+          builder: (_) => CalibrationScreen(
+            isFirstLaunch: true,
+            duration: widget.calibrationDuration,
+            tiltSourceFactory:
+                widget.calibrationTiltSourceFactory ?? widget.tiltSourceFactory,
+            onFinished: _routeDirectlyToTutorialLevel1,
+          ),
+        ),
+      );
+    } else {
+      nav.pushReplacement<void, void>(
+        MaterialPageRoute<void>(builder: (_) => const HelloGlassScreen()),
+      );
+    }
+  }
+
+  void _routeDirectlyToTutorialLevel1() {
+    final nav = _navKey.currentState;
+    if (nav == null) {
+      return;
+    }
+    nav.pushAndRemoveUntil<void>(
+      MaterialPageRoute<void>(builder: (_) => const HelloGlassScreen()),
+      (_) => false,
+    );
+    nav.push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => GameScreen(
+          initialLevelId: 'w1_l01',
+          tiltSourceFactory: widget.tiltSourceFactory,
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _settings.removeListener(_syncAudioAndHaptics);
@@ -138,6 +222,9 @@ class _DontSpillAppState extends State<DontSpillApp> {
         ChangeNotifierProvider<PlayerProgress>.value(value: _progress),
         Provider<AudioService>.value(value: _audio),
         Provider<HapticsService>.value(value: _haptics),
+        Provider<TiltSource Function()?>.value(
+          value: widget.tiltSourceFactory ?? widget.calibrationTiltSourceFactory,
+        ),
         ChangeNotifierProvider<HelloGlassController>(
           create: (_) {
             final controller =
@@ -148,10 +235,16 @@ class _DontSpillAppState extends State<DontSpillApp> {
         ),
       ],
       child: MaterialApp(
+        navigatorKey: _navKey,
         title: AppConfig.appTitle,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.build(),
-        home: const HelloGlassScreen(),
+        home: widget.entryMode == AppEntryMode.homeDirect
+            ? const HelloGlassScreen()
+            : SplashScreen(
+                duration: widget.splashDuration,
+                onComplete: _handleSplashFinished,
+              ),
       ),
     );
   }

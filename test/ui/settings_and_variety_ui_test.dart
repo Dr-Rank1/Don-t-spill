@@ -126,7 +126,9 @@ void main() {
 
       await tester.pumpWidget(
         DontSpillApp(
+          entryMode: AppEntryMode.homeDirect,
           autoInitServices: false,
+          tiltSourceFactory: () => DebugTiltSource(),
           controllerFactory: () => HelloGlassController(
             tiltSource: DebugTiltSource(),
             wakelockToggler: (_) async {},
@@ -135,7 +137,25 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 50));
 
+      // Home -> World Map -> Continue Shift -> Pre-Level -> GameScreen.
       await tester.tap(find.byKey(const Key('open_play_button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      for (var i = 0; i < 15; i++) {
+        if (find.byKey(const Key('map_continue_button')).evaluate().isNotEmpty) {
+          break;
+        }
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        });
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+
+      await tester.tap(find.byKey(const Key('map_continue_button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byKey(const Key('prelevel_start_button')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 

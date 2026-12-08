@@ -198,27 +198,31 @@ class SensorTiltSource implements TiltSource {
       }
     });
 
-    try {
-      _subscription = _streamFactory(samplingPeriod: samplingPeriod).listen(
-        _onAccelerometerEvent,
-        onError: (Object error) {
-          _markUnavailable(
-            'Accelerometer unavailable or permission denied — using on-screen tilt slider.',
-          );
-        },
-        onDone: () {
-          if (!_disposed && !_hasReceivedSample) {
+    runZonedGuarded(
+      () {
+        _subscription = _streamFactory(samplingPeriod: samplingPeriod).listen(
+          _onAccelerometerEvent,
+          onError: (Object error) {
             _markUnavailable(
-              'Accelerometer stream closed — using on-screen tilt slider.',
+              'Accelerometer unavailable or permission denied — using on-screen tilt slider.',
             );
-          }
-        },
-      );
-    } catch (_) {
-      _markUnavailable(
-        'Accelerometer missing on this device — using on-screen tilt slider.',
-      );
-    }
+          },
+          onDone: () {
+            if (!_disposed && !_hasReceivedSample) {
+              _markUnavailable(
+                'Accelerometer stream closed — using on-screen tilt slider.',
+              );
+            }
+          },
+          cancelOnError: true,
+        );
+      },
+      (Object error, StackTrace stack) {
+        _markUnavailable(
+          'Accelerometer missing on this device — using on-screen tilt slider.',
+        );
+      },
+    );
   }
 
   /// Registers a listener invoked if this sensor becomes unavailable.

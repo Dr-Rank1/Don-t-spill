@@ -1,21 +1,33 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../audio/audio_service.dart';
 import '../core/config.dart';
+import '../data/level_spec.dart';
+import '../data/world_spec.dart';
 import '../game/hello_glass_controller.dart';
+import '../game/level_generator.dart';
+import '../game/player_progress.dart';
+import '../game/player_settings.dart';
 import '../render/glass_painter.dart';
-import 'dev/debug_tilt_controls.dart';
+import '../render/liquid_title_painter.dart';
 import 'dev/render_gallery_screen.dart';
 import 'dev/sim_lab_screen.dart';
 import 'dev/stage_gallery_screen.dart';
 import 'game_screen.dart';
 import 'settings_screen.dart';
+import 'shop_screen.dart';
 import 'theme.dart';
+import 'world_map_screen.dart';
 
-/// Initial calibration screen drawing a tilting glass outline and live telemetry.
+/// Home hub showcasing the liquid-filled sloshing "Don't Spill" title glyphs,
+/// live balance glass preview in the upper viewport, and Play / Daily / Shop /
+/// Settings docked cleanly inside the bottom 40% for one-handed play.
 class HelloGlassScreen extends StatefulWidget {
-  /// Creates the Hello Glass screen.
+  /// Creates the Home screen.
   const HelloGlassScreen({super.key});
 
   @override
@@ -31,80 +43,138 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
     super.dispose();
   }
 
-  Future<void> _openSimLab(
+  Future<void> _pushSuspended(
     BuildContext context,
     HelloGlassController controller,
+    Widget screen,
   ) async {
+    context.read<AudioService?>()?.playUiPop();
     await controller.suspendForNavigation();
     if (!context.mounted) {
       return;
     }
     await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => const SimLabScreen()),
+      MaterialPageRoute<void>(builder: (_) => screen),
     );
     await controller.resumeFromNavigation();
   }
 
-  Future<void> _openRenderLab(
+  Future<void> _openDailyShift(
     BuildContext context,
     HelloGlassController controller,
   ) async {
-    await controller.suspendForNavigation();
-    if (!context.mounted) {
-      return;
+    final progress = context.read<PlayerProgress>();
+    var worlds = progress.worlds;
+    var levels = progress.levels;
+    if (worlds.isEmpty) {
+      worlds = await WorldCatalog.loadAll();
+      levels = await LevelCatalog.loadAll();
+      if (!context.mounted) {
+        return;
+      }
+      progress.setWorldAndLevelData(worlds, levels);
     }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => const RenderGalleryScreen()),
+    final dailySpec = LevelGenerator(
+      world: 'matatu_ride',
+      difficulty: 0.55,
+      seed: LevelGenerator.dailySeedForDate(DateTime.now()),
+    ).generate(isDaily: true);
+
+    await _pushSuspended(
+      context,
+      controller,
+      GameScreen(
+        initialLevelId: dailySpec.id,
+        initialLevelSpec: dailySpec,
+        levelsOverride: levels,
+        worldsOverride: worlds,
+      ),
     );
-    await controller.resumeFromNavigation();
   }
 
-  Future<void> _openStageLab(
+  void _openDevLabsSheet(
     BuildContext context,
     HelloGlassController controller,
-  ) async {
-    await controller.suspendForNavigation();
-    if (!context.mounted) {
-      return;
-    }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => const StageGalleryScreen()),
+    String title,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => SafeArea(
+        child: Container(
+          margin: const EdgeInsets.all(AppSpacing.md),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: AppColors.cardWhite,
+            borderRadius: BorderRadius.circular(AppRadii.card),
+            border: Border.all(color: AppColors.ink, width: 2.5),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(title, style: AppTypography.cardTitle),
+              const SizedBox(height: AppSpacing.sm),
+              PressableButton(
+                key: const Key('open_sim_lab_button'),
+                label: 'Sim Lab (Physics & Floaters)',
+                icon: Icons.science_rounded,
+                variant: PressableButtonVariant.secondary,
+                onPressed: () {
+                  Navigator.of(sheetCtx).pop();
+                  unawaited(
+                    _pushSuspended(context, controller, const SimLabScreen()),
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              PressableButton(
+                key: const Key('open_render_lab_button'),
+                label: 'Render Lab (Shaders & Cups)',
+                icon: Icons.water_drop_rounded,
+                variant: PressableButtonVariant.primary,
+                onPressed: () {
+                  Navigator.of(sheetCtx).pop();
+                  unawaited(
+                    _pushSuspended(
+                      context,
+                      controller,
+                      const RenderGalleryScreen(),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              PressableButton(
+                key: const Key('open_stage_lab_button'),
+                label: 'Stage Lab (6 Worlds & Baraka)',
+                icon: Icons.landscape_rounded,
+                variant: PressableButtonVariant.neutral,
+                onPressed: () {
+                  Navigator.of(sheetCtx).pop();
+                  unawaited(
+                    _pushSuspended(
+                      context,
+                      controller,
+                      const StageGalleryScreen(),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
     );
-    await controller.resumeFromNavigation();
-  }
-
-  Future<void> _openPlayGame(
-    BuildContext context,
-    HelloGlassController controller,
-  ) async {
-    await controller.suspendForNavigation();
-    if (!context.mounted) {
-      return;
-    }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => const GameScreen()),
-    );
-    await controller.resumeFromNavigation();
-  }
-
-  Future<void> _openSettings(
-    BuildContext context,
-    HelloGlassController controller,
-  ) async {
-    await controller.suspendForNavigation();
-    if (!context.mounted) {
-      return;
-    }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-    );
-    await controller.resumeFromNavigation();
   }
 
   @override
   Widget build(BuildContext context) {
     final controller = context.read<HelloGlassController>();
-    final showSimLabButton = kDebugMode || controller.isDebugSource;
+    final settings = context.watch<PlayerSettings>();
+    final progress = context.watch<PlayerProgress?>();
+    final strings = settings.strings;
+    final showLabs = kDebugMode || controller.isDebugSource;
 
     return KeyboardListener(
       focusNode: _keyboardFocusNode,
@@ -118,498 +188,305 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
           }
         },
         child: Scaffold(
+          key: const Key('home_screen'),
           body: SafeArea(
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(
                   maxWidth: UiConfig.maxPortraitStageWidth,
                 ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final useScrollableLayout = constraints.maxHeight < 640.0;
-
-                    if (useScrollableLayout) {
-                      return SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                          vertical: AppSpacing.sm,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      // Top utility bar: wallet badge + compact Labs sheet button.
+                      Row(
+                        children: <Widget>[
+                          if (progress != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.warmSand,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.pill,
+                                ),
+                                border: Border.all(
+                                  color: AppColors.ink,
+                                  width: 2.0,
+                                ),
+                              ),
+                              child: Text(
+                                '${progress.tipsBalance}¢ • ${progress.totalStars}★',
+                                key: const Key('home_wallet_badge'),
+                                style: AppTypography.label.copyWith(
+                                  color: AppColors.ink,
+                                ),
+                              ),
+                            ),
+                          const Spacer(),
+                          if (showLabs)
+                            PressableButton(
+                              key: const Key('home_dev_labs_button'),
+                              label: strings.t('home_dev_labs'),
+                              icon: Icons.build_rounded,
+                              variant: PressableButtonVariant.neutral,
+                              compact: true,
+                              onPressed: () => _openDevLabsSheet(
+                                context,
+                                controller,
+                                strings.t('home_dev_labs'),
+                              ),
+                            ),
+                        ],
+                      ),
+                      // Upper ~60% showcase: sloshing glyph title + live balance glass.
+                      Expanded(
+                        flex: 60,
+                        child: AnimatedBuilder(
+                          animation: controller,
+                          builder: (context, _) {
+                            final caution =
+                                controller.renderRollRad.abs() >=
+                                TiltConfig.tiltCautionRad;
+                            return Column(
+                              children: <Widget>[
+                                const SizedBox(height: 4),
+                                SizedBox(
+                                  key: const Key('home_title_glyphs'),
+                                  height: 92,
+                                  width: double.infinity,
+                                  child: Semantics(
+                                    header: true,
+                                    label: strings.t('app_title'),
+                                    child: CustomPaint(
+                                      painter: LiquidTitlePainter(
+                                        rollRad: controller.renderRollRad,
+                                        phaseSeconds:
+                                            DateTime.now()
+                                                .millisecondsSinceEpoch /
+                                            1000.0,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: caution
+                                        ? AppColors.coralAlert.withValues(
+                                            alpha: 0.16,
+                                          )
+                                        : AppColors.tealMist,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.pill,
+                                    ),
+                                    border: Border.all(
+                                      color: caution
+                                          ? AppColors.coralAlert
+                                          : AppColors.coastalTealDark,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      Icon(
+                                        caution
+                                            ? Icons.warning_amber_rounded
+                                            : Icons.check_circle_outline_rounded,
+                                        size: 14,
+                                        color: caution
+                                            ? AppColors.coralAlertDark
+                                            : AppColors.coastalTealDark,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        caution
+                                            ? strings.t('home_tilt_hint_caution')
+                                            : strings.t('home_tilt_hint_calm'),
+                                        style: AppTypography.label.copyWith(
+                                          color: AppColors.ink,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (controller.fallbackMessage != null) ...<Widget>[
+                                  const SizedBox(height: 4),
+                                  Container(
+                                    key: const Key('sensor_fallback_banner'),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.warmSand,
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadii.chip,
+                                      ),
+                                      border: Border.all(
+                                        color: AppColors.ink,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      controller.fallbackMessage!,
+                                      style: AppTypography.label.copyWith(
+                                        fontSize: 10,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                                Expanded(
+                                  child: CustomPaint(
+                                    key: const Key('hello_glass_canvas'),
+                                    size: Size.infinite,
+                                    painter: GlassOutlinePainter(
+                                      controller: controller,
+                                    ),
+                                  ),
+                                ),
+                                if (controller.isDebugSource)
+                                  Row(
+                                    children: <Widget>[
+                                      Text(
+                                        'TILT',
+                                        style: AppTypography.label.copyWith(
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Slider(
+                                          key: const Key('debug_roll_slider'),
+                                          value: controller.rawSample.rollRad
+                                              .clamp(
+                                                -TiltConfig.maxDebugRollRad,
+                                                TiltConfig.maxDebugRollRad,
+                                              ),
+                                          min: -TiltConfig.maxDebugRollRad,
+                                          max: TiltConfig.maxDebugRollRad,
+                                          onChanged: controller.setDebugRoll,
+                                        ),
+                                      ),
+                                      PressableButton(
+                                        label: '0°',
+                                        variant: PressableButtonVariant.neutral,
+                                        compact: true,
+                                        semanticLabel: 'Center tilt',
+                                        onPressed: controller.resetDebugTilt,
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      // Bottom thumb deck inside bottom 40% for effortless one-handed play.
+                      Container(
+                        key: const Key('home_bottom_deck'),
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: AppColors.cardWhite,
+                          borderRadius: BorderRadius.circular(AppRadii.card),
+                          border: Border.all(color: AppColors.ink, width: 2.5),
                         ),
                         child: Column(
+                          mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
-                            _HeaderBar(
-                              controller: controller,
-                              showDevButtons: showSimLabButton,
-                              onPlayGame: () =>
-                                  _openPlayGame(context, controller),
-                              onOpenSimLab: () =>
-                                  _openSimLab(context, controller),
-                              onOpenRenderLab: () =>
-                                  _openRenderLab(context, controller),
-                              onOpenStageLab: () =>
-                                  _openStageLab(context, controller),
-                              onOpenSettings: () =>
-                                  _openSettings(context, controller),
+                            Text(
+                              strings.t('home_subtitle'),
+                              style: AppTypography.label.copyWith(
+                                color: AppColors.inkMuted,
+                              ),
+                              textAlign: TextAlign.center,
                             ),
-                            const SizedBox(height: AppSpacing.xs),
-                            _StatusBanner(controller: controller),
-                            SizedBox(
-                              height: 230,
-                              child: CustomPaint(
-                                key: const Key('hello_glass_canvas'),
-                                painter: GlassOutlinePainter(
-                                  controller: controller,
-                                ),
-                                child: const SizedBox.expand(),
+                            const SizedBox(height: AppSpacing.xs + 2),
+                            PressableButton(
+                              key: const Key('open_play_button'),
+                              label: strings.t('home_play'),
+                              icon: Icons.play_arrow_rounded,
+                              variant: PressableButtonVariant.primary,
+                              expand: true,
+                              onPressed: () => _pushSuspended(
+                                context,
+                                controller,
+                                const WorldMapScreen(),
                               ),
                             ),
-                            const SizedBox(height: AppSpacing.xs),
-                            _TelemetryStrip(controller: controller),
-                            const SizedBox(height: AppSpacing.xs),
-                            _BottomControlsArea(controller: controller),
+                            const SizedBox(height: AppSpacing.sm),
+                            Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: PressableButton(
+                                    key: const Key('home_daily_button'),
+                                    label: strings.t('home_daily'),
+                                    icon: Icons.today_rounded,
+                                    variant: PressableButtonVariant.secondary,
+                                    compact: true,
+                                    onPressed: () => unawaited(
+                                      _openDailyShift(context, controller),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.xs),
+                                Expanded(
+                                  child: PressableButton(
+                                    key: const Key('home_shop_button'),
+                                    label: strings.t('home_shop'),
+                                    icon: Icons.storefront_rounded,
+                                    variant: PressableButtonVariant.neutral,
+                                    compact: true,
+                                    onPressed: () => _pushSuspended(
+                                      context,
+                                      controller,
+                                      const ShopScreen(),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.xs),
+                                Expanded(
+                                  child: PressableButton(
+                                    key: const Key('open_settings_button'),
+                                    label: strings.t('home_settings'),
+                                    icon: Icons.settings_rounded,
+                                    variant: PressableButtonVariant.neutral,
+                                    compact: true,
+                                    onPressed: () => _pushSuspended(
+                                      context,
+                                      controller,
+                                      const SettingsScreen(),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
-                      );
-                    }
-
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.lg,
-                        vertical: AppSpacing.md,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          _HeaderBar(
-                            controller: controller,
-                            showDevButtons: showSimLabButton,
-                            onPlayGame: () =>
-                                _openPlayGame(context, controller),
-                            onOpenSimLab: () =>
-                                _openSimLab(context, controller),
-                            onOpenRenderLab: () =>
-                                _openRenderLab(context, controller),
-                            onOpenStageLab: () =>
-                                _openStageLab(context, controller),
-                            onOpenSettings: () =>
-                                _openSettings(context, controller),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          _StatusBanner(controller: controller),
-                          Expanded(
-                            child: CustomPaint(
-                              key: const Key('hello_glass_canvas'),
-                              painter: GlassOutlinePainter(
-                                controller: controller,
-                              ),
-                              child: const SizedBox.expand(),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          _TelemetryStrip(controller: controller),
-                          const SizedBox(height: AppSpacing.sm),
-                          _BottomControlsArea(controller: controller),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HeaderBar extends StatelessWidget {
-  const _HeaderBar({
-    required this.controller,
-    required this.showDevButtons,
-    required this.onPlayGame,
-    required this.onOpenSimLab,
-    required this.onOpenRenderLab,
-    required this.onOpenStageLab,
-    required this.onOpenSettings,
-  });
-
-  final HelloGlassController controller;
-  final bool showDevButtons;
-  final VoidCallback onPlayGame;
-  final VoidCallback onOpenSimLab;
-  final VoidCallback onOpenRenderLab;
-  final VoidCallback onOpenStageLab;
-  final VoidCallback onOpenSettings;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      const Text(
-                        AppConfig.appTitle,
-                        style: AppTypography.displayTitle,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: AppSpacing.sm,
-                        runSpacing: 4,
-                        children: <Widget>[
-                          const Text('Hello Glass', style: AppTypography.body),
-                          _SourceBadge(isDebug: controller.isDebugSource),
-                        ],
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: AppSpacing.xs),
-                PressableButton(
-                  label: controller.isSlowMo ? '0.35x' : '1.0x',
-                  icon: Icons.speed_rounded,
-                  variant: controller.isSlowMo
-                      ? PressableButtonVariant.secondary
-                      : PressableButtonVariant.neutral,
-                  compact: true,
-                  semanticLabel: 'Toggle slow motion',
-                  onPressed: controller.toggleSlowMo,
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                PressableButton(
-                  label: controller.isPaused ? 'Play' : 'Pause',
-                  icon: controller.isPaused
-                      ? Icons.play_arrow_rounded
-                      : Icons.pause_rounded,
-                  variant: controller.isPaused
-                      ? PressableButtonVariant.primary
-                      : PressableButtonVariant.neutral,
-                  compact: true,
-                  onPressed: controller.togglePause,
-                ),
-              ],
+              ),
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: AppSpacing.xs,
-              runSpacing: AppSpacing.xs,
-              children: <Widget>[
-                PressableButton(
-                  key: const Key('open_play_button'),
-                  label: 'Play Game',
-                  icon: Icons.play_circle_fill_rounded,
-                  variant: PressableButtonVariant.secondary,
-                  compact: true,
-                  semanticLabel: 'Play Levels 1 to 12',
-                  onPressed: onPlayGame,
-                ),
-                PressableButton(
-                  key: const Key('open_settings_button'),
-                  label: 'Settings',
-                  icon: Icons.settings_rounded,
-                  variant: PressableButtonVariant.neutral,
-                  compact: true,
-                  semanticLabel: 'Open Settings',
-                  onPressed: onOpenSettings,
-                ),
-                if (showDevButtons) ...<Widget>[
-                  PressableButton(
-                    key: const Key('open_render_lab_button'),
-                    label: 'Render Lab',
-                    icon: Icons.palette_rounded,
-                    variant: PressableButtonVariant.primary,
-                    compact: true,
-                    semanticLabel: 'Open Render Lab',
-                    onPressed: onOpenRenderLab,
-                  ),
-                  PressableButton(
-                    key: const Key('open_stage_lab_button'),
-                    label: 'Stage Lab',
-                    icon: Icons.landscape_rounded,
-                    variant: PressableButtonVariant.primary,
-                    compact: true,
-                    semanticLabel: 'Open Stage Lab',
-                    onPressed: onOpenStageLab,
-                  ),
-                  PressableButton(
-                    key: const Key('open_sim_lab_button'),
-                    label: 'Sim Lab',
-                    icon: Icons.science_rounded,
-                    variant: PressableButtonVariant.secondary,
-                    compact: true,
-                    semanticLabel: 'Open Sim Lab',
-                    onPressed: onOpenSimLab,
-                  ),
-                ],
-              ],
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _SourceBadge extends StatelessWidget {
-  const _SourceBadge({required this.isDebug});
-
-  final bool isDebug;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: 2,
-      ),
-      decoration: BoxDecoration(
-        color: isDebug ? AppColors.amberGlow : AppColors.tealMist,
-        borderRadius: BorderRadius.circular(AppRadii.pill),
-        border: Border.all(color: AppColors.ink, width: 1.5),
-      ),
-      child: Text(
-        isDebug ? 'DEBUG TILT' : 'SENSOR TILT',
-        style: AppTypography.label.copyWith(
-          color: AppColors.ink,
-          fontSize: 10,
+          ),
         ),
-      ),
-    );
-  }
-}
-
-class _StatusBanner extends StatelessWidget {
-  const _StatusBanner({required this.controller});
-
-  final HelloGlassController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) {
-        final String message;
-        final Color bg;
-        if (controller.isPaused) {
-          message = 'Paused — Wakelock released';
-          bg = AppColors.warmSand;
-        } else if (controller.renderRollRad.abs() >= TiltConfig.tiltCautionRad) {
-          message = 'Eish! Steady that tray!';
-          bg = AppColors.coralAlert.withValues(alpha: 0.2);
-        } else {
-          message = 'Safi! Tilt gently to balance';
-          bg = AppColors.tealMist;
-        }
-
-        return Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.xs + 2,
-          ),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(AppRadii.pill),
-            border: Border.all(color: AppColors.ink, width: 2.0),
-          ),
-          child: Text(
-            message,
-            style: AppTypography.body,
-            textAlign: TextAlign.center,
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _TelemetryStrip extends StatelessWidget {
-  const _TelemetryStrip({required this.controller});
-
-  final HelloGlassController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) {
-        final rollRad = controller.renderRollRad;
-        final pitchRad = controller.renderPitchRad;
-        final rollDeg = rollRad * 57.29577951308232;
-        final pitchDeg = pitchRad * 57.29577951308232;
-
-        return Row(
-          children: <Widget>[
-            Expanded(
-              child: _TelemetryCard(
-                key: const Key('telemetry_roll_card'),
-                title: 'ROLL (TRAY)',
-                radValue: rollRad,
-                degValue: rollDeg,
-                accentColor: rollRad.abs() >= TiltConfig.tiltCautionRad
-                    ? AppColors.coralAlert
-                    : AppColors.coastalTeal,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: _TelemetryCard(
-                key: const Key('telemetry_pitch_card'),
-                title: 'PITCH (PACE)',
-                radValue: pitchRad,
-                degValue: pitchDeg,
-                accentColor: AppColors.chaiGold,
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _TelemetryCard extends StatelessWidget {
-  const _TelemetryCard({
-    super.key,
-    required this.title,
-    required this.radValue,
-    required this.degValue,
-    required this.accentColor,
-  });
-
-  final String title;
-  final double radValue;
-  final double degValue;
-  final Color accentColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final radSign = radValue >= 0 ? '+' : '';
-    final degSign = degValue >= 0 ? '+' : '';
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.cardWhite,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: AppColors.ink, width: 2.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Container(
-                width: 9,
-                height: 9,
-                decoration: BoxDecoration(
-                  color: accentColor,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.ink, width: 1.5),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  title,
-                  style: AppTypography.label,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '$radSign${radValue.toStringAsFixed(2)} rad',
-            style: AppTypography.telemetryValue,
-          ),
-          Text(
-            '$degSign${degValue.toStringAsFixed(1)}°',
-            style: AppTypography.telemetrySub,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BottomControlsArea extends StatelessWidget {
-  const _BottomControlsArea({required this.controller});
-
-  final HelloGlassController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) {
-        final fallback = controller.fallbackMessage;
-        if (!controller.isDebugSource) {
-          return const _SensorPromptCard();
-        }
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            if (fallback != null) ...<Widget>[
-              Container(
-                key: const Key('sensor_fallback_banner'),
-                margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.xs + 2,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.amberGlow.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(AppRadii.chip),
-                  border: Border.all(color: AppColors.ink, width: 2.0),
-                ),
-                child: Text(
-                  fallback,
-                  style: AppTypography.label.copyWith(color: AppColors.ink),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-            DebugTiltControls(controller: controller),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _SensorPromptCard extends StatelessWidget {
-  const _SensorPromptCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.cardWhite,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: AppColors.ink, width: 2.5),
-      ),
-      child: const Text(
-        'Tilt your phone left/right to balance the tray (ROLL), and forward/back to control pace (PITCH).',
-        style: AppTypography.body,
-        textAlign: TextAlign.center,
       ),
     );
   }

@@ -18,6 +18,8 @@ class CalibrationScreen extends StatefulWidget {
     super.key,
     this.tiltSourceFactory,
     this.duration = const Duration(milliseconds: 3000),
+    this.isFirstLaunch = false,
+    this.onFinished,
   });
 
   /// Optional tilt source factory for deterministic widget tests.
@@ -25,6 +27,12 @@ class CalibrationScreen extends StatefulWidget {
 
   /// Sampling duration (defaults to 3 seconds).
   final Duration duration;
+
+  /// True during first-launch onboarding (Calibration -> Level 1 directly).
+  final bool isFirstLaunch;
+
+  /// Optional callback invoked when user finishes or skips onboarding calibration.
+  final VoidCallback? onFinished;
 
   @override
   State<CalibrationScreen> createState() => _CalibrationScreenState();
@@ -118,6 +126,16 @@ class _CalibrationScreenState extends State<CalibrationScreen>
         _progress = 1.0;
         _savedResult = result;
       });
+      if (widget.isFirstLaunch) {
+        context.read<PlayerSettings>().completeFirstLaunch();
+        if (widget.onFinished != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              widget.onFinished!();
+            }
+          });
+        }
+      }
     } else {
       setState(() {
         _progress = ratio;
@@ -133,8 +151,19 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     super.dispose();
   }
 
+  void _finishOrPop() {
+    if (widget.onFinished != null) {
+      context.read<PlayerSettings>().completeFirstLaunch();
+      widget.onFinished!();
+    } else {
+      Navigator.of(context).maybePop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final settings = context.watch<PlayerSettings>();
+    final strings = settings.strings;
     final fallbackMsg = _tiltSource.fallbackMessage;
     final remainingSec = math.max(
       0.0,
@@ -144,6 +173,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     final pitchDeg = _livePitchRad * 180.0 / math.pi;
 
     return Scaffold(
+      key: const Key('calibration_screen'),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -157,20 +187,30 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                 children: <Widget>[
                   Row(
                     children: <Widget>[
-                      PressableButton(
-                        label: 'Back',
-                        icon: Icons.arrow_back_rounded,
-                        variant: PressableButtonVariant.neutral,
-                        compact: true,
-                        onPressed: () => Navigator.of(context).maybePop(),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      const Expanded(
+                      if (!widget.isFirstLaunch) ...<Widget>[
+                        PressableButton(
+                          label: strings.t('back'),
+                          icon: Icons.arrow_back_rounded,
+                          variant: PressableButtonVariant.neutral,
+                          compact: true,
+                          onPressed: () => Navigator.of(context).maybePop(),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                      ],
+                      Expanded(
                         child: Text(
-                          'Calibration',
+                          strings.t('calibration_title'),
                           style: AppTypography.displayTitle,
                         ),
                       ),
+                      if (widget.isFirstLaunch)
+                        PressableButton(
+                          key: const Key('calibration_skip_button'),
+                          label: strings.t('skip'),
+                          variant: PressableButtonVariant.neutral,
+                          compact: true,
+                          onPressed: _finishOrPop,
+                        ),
                     ],
                   ),
                   if (fallbackMsg != null) ...<Widget>[
@@ -198,16 +238,18 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                               : AppColors.chaiGold,
                         ),
                         const SizedBox(height: AppSpacing.md),
-                        const Text(
-                          "Hold your phone how you'll play",
+                        Text(
+                          strings.t('calibration_prompt'),
                           style: AppTypography.displayTitle,
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Text(
                           _isComplete
-                              ? 'Safi! Neutral hold saved.'
-                              : 'Averaging your steady grip for ${remainingSec.toStringAsFixed(1)}s...',
+                              ? strings.t('calibration_done')
+                              : strings.t('calibration_sampling', <String, String>{
+                                  'sec': remainingSec.toStringAsFixed(1),
+                                }),
                           style: AppTypography.body,
                           textAlign: TextAlign.center,
                         ),
@@ -244,7 +286,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                         Expanded(
                           child: PressableButton(
                             key: const Key('calibration_retry_button'),
-                            label: 'Recalibrate',
+                            label: strings.t('calibration_recalibrate'),
                             variant: PressableButtonVariant.neutral,
                             onPressed: _restartSampling,
                           ),
@@ -253,9 +295,11 @@ class _CalibrationScreenState extends State<CalibrationScreen>
                         Expanded(
                           child: PressableButton(
                             key: const Key('calibration_done_button'),
-                            label: 'Asante! Done',
+                            label: widget.isFirstLaunch
+                                ? strings.t('calibration_continue')
+                                : 'Asante! Done',
                             variant: PressableButtonVariant.primary,
-                            onPressed: () => Navigator.of(context).maybePop(),
+                            onPressed: _finishOrPop,
                           ),
                         ),
                       ],

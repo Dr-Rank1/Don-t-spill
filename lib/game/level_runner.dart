@@ -165,7 +165,7 @@ class LevelRunner extends ChangeNotifier {
   TraySpec _activeTray;
   PerkType _equippedPerk;
 
-  final QualityTier _qualityTier;
+  QualityTier _qualityTier;
   CalibrationData _calibration;
   AssistSettings _assist;
   int _winStreak;
@@ -205,6 +205,13 @@ class LevelRunner extends ChangeNotifier {
 
   // Juice triggers cooldowns.
   double _spillJuiceCooldown = 0.0;
+
+  // Pre-sized telemetry ring for Result slosh-over-time graph (zero allocs).
+  final Float64List _sloshHistory = Float64List(UiConfig.sloshHistoryCapacity);
+  final Float64List _spillMarkSeconds = Float64List(32);
+  int _sloshHistoryCount = 0;
+  int _spillMarkCount = 0;
+  double _nextSloshSampleSec = 0.0;
 
   LevelScore? _finalScore;
   _MidCourseCheckpoint? _checkpoint;
@@ -256,6 +263,18 @@ class LevelRunner extends ChangeNotifier {
   double get fatigueLevel => _fatigueLevel;
   bool get hasCheckpoint => _checkpoint != null;
   LevelScore? get finalScore => _finalScore;
+
+  /// Fixed-buffer view of sampled slosh energies `[0..1]` for the current run.
+  Float64List get sloshHistory => _sloshHistory;
+
+  /// Valid entry count in [sloshHistory].
+  int get sloshHistoryCount => _sloshHistoryCount;
+
+  /// Fixed-buffer timestamps (seconds) when spills occurred during the run.
+  Float64List get spillMarkSeconds => _spillMarkSeconds;
+
+  /// Valid entry count in [spillMarkSeconds].
+  int get spillMarkCount => _spillMarkCount;
 
   LiquidSim get sim => _sim;
   TrayState get trayState => _hand.state;
@@ -347,6 +366,9 @@ class LevelRunner extends ChangeNotifier {
     _finalScore = null;
     _checkpoint = null;
     _spillJuiceCooldown = 0.0;
+    _sloshHistoryCount = 0;
+    _spillMarkCount = 0;
+    _nextSloshSampleSec = 0.0;
 
     _perkUsed = false;
     _perkEffectRemainingSeconds = 0.0;
@@ -358,13 +380,18 @@ class LevelRunner extends ChangeNotifier {
         : 0.0;
   }
 
-  /// Syncs assist/calibration & haptic/audio toggles cleanly.
+  /// Syncs assist/calibration, quality tier & haptic/audio toggles cleanly.
   void updatePlayerSettings({
     required CalibrationData calibration,
     required AssistSettings assist,
+    QualityTier? qualityTier,
   }) {
     _calibration = calibration;
     _assist = assist;
+    if (qualityTier != null && qualityTier != _qualityTier) {
+      _qualityTier = qualityTier;
+      _particles.qualityTier = qualityTier;
+    }
   }
 
   /// Applies a chosen drink/cup/tray/perk loadout for the current level and resets.
@@ -879,6 +906,12 @@ class LevelRunner extends ChangeNotifier {
     // Audio / Haptics / Juice reactions on spill or clink or cherry fall.
     final unblockedDeltaSpill = _sim.totalSpilled - prevSpilled;
     if (unblockedDeltaSpill > 0.0) {
+      if (_spillMarkCount < _spillMarkSeconds.length &&
+          (_spillMarkCount == 0 ||
+              _elapsedSeconds - _spillMarkSeconds[_spillMarkCount - 1] >=
+                  0.35)) {
+        _spillMarkSeconds[_spillMarkCount++] = _elapsedSeconds;
+      }
       _haptics?.onSpillStart();
       _audio?.playSpillSplash(
         intensity: (unblockedDeltaSpill / math.max(1e-7, _sim.initialVolume) * 18.0)
@@ -901,6 +934,9 @@ class LevelRunner extends ChangeNotifier {
     }
 
     if (_sim.cherryDroppedThisStep) {
+      if (_spillMarkCount < _spillMarkSeconds.length) {
+        _spillMarkSeconds[_spillMarkCount++] = _elapsedSeconds;
+      }
       _haptics?.onSpillStart();
       _audio?.playSpillSplash(intensity: 0.7);
       _juice.addTrauma(0.40);
@@ -909,6 +945,12 @@ class LevelRunner extends ChangeNotifier {
 
     _sloshAccum += _sim.sloshEnergy;
     _sloshSamples++;
+    if (_elapsedSeconds >= _nextSloshSampleSec) {
+      _nextSloshSampleSec += UiConfig.sloshSampleIntervalSeconds;
+      if (_sloshHistoryCount < _sloshHistory.length) {
+        _sloshHistory[_sloshHistoryCount++] = _sim.sloshEnergy.clamp(0.0, 1.0);
+      }
+    }
 
     final geom = GlassPainter.buildGeometry(
       canvasSize: const Size(114.0, 114.0),
