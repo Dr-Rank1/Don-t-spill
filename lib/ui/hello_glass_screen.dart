@@ -6,18 +6,18 @@ import 'package:provider/provider.dart';
 
 import '../audio/audio_service.dart';
 import '../core/config.dart';
-import '../data/level_spec.dart';
-import '../data/world_spec.dart';
 import '../game/hello_glass_controller.dart';
-import '../game/level_generator.dart';
 import '../game/player_progress.dart';
 import '../game/player_settings.dart';
 import '../render/glass_painter.dart';
 import '../render/liquid_title_painter.dart';
+import 'achievements_screen.dart';
+import 'daily_screen.dart';
 import 'dev/render_gallery_screen.dart';
 import 'dev/sim_lab_screen.dart';
 import 'dev/stage_gallery_screen.dart';
-import 'game_screen.dart';
+import 'marathon_screen.dart';
+import 'relay_screen.dart';
 import 'settings_screen.dart';
 import 'shop_screen.dart';
 import 'theme.dart';
@@ -63,33 +63,7 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
     BuildContext context,
     HelloGlassController controller,
   ) async {
-    final progress = context.read<PlayerProgress>();
-    var worlds = progress.worlds;
-    var levels = progress.levels;
-    if (worlds.isEmpty) {
-      worlds = await WorldCatalog.loadAll();
-      levels = await LevelCatalog.loadAll();
-      if (!context.mounted) {
-        return;
-      }
-      progress.setWorldAndLevelData(worlds, levels);
-    }
-    final dailySpec = LevelGenerator(
-      world: 'matatu_ride',
-      difficulty: 0.55,
-      seed: LevelGenerator.dailySeedForDate(DateTime.now()),
-    ).generate(isDaily: true);
-
-    await _pushSuspended(
-      context,
-      controller,
-      GameScreen(
-        initialLevelId: dailySpec.id,
-        initialLevelSpec: dailySpec,
-        levelsOverride: levels,
-        worldsOverride: worlds,
-      ),
-    );
+    await _pushSuspended(context, controller, const DailyScreen());
   }
 
   void _openDevLabsSheet(
@@ -430,7 +404,7 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                                 const WorldMapScreen(),
                               ),
                             ),
-                            const SizedBox(height: AppSpacing.sm),
+                            const SizedBox(height: 6),
                             Row(
                               children: <Widget>[
                                 Expanded(
@@ -472,6 +446,55 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                                       context,
                                       controller,
                                       const SettingsScreen(),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: PressableButton(
+                                    key: const Key('home_marathon_button'),
+                                    label: strings.t('home_marathon'),
+                                    icon: Icons.directions_run_rounded,
+                                    variant: PressableButtonVariant.neutral,
+                                    compact: true,
+                                    onPressed: () => _pushSuspended(
+                                      context,
+                                      controller,
+                                      const MarathonScreen(),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.xs),
+                                Expanded(
+                                  child: PressableButton(
+                                    key: const Key('home_relay_button'),
+                                    label: strings.t('home_relay'),
+                                    icon: Icons.people_alt_rounded,
+                                    variant: PressableButtonVariant.neutral,
+                                    compact: true,
+                                    onPressed: () => _pushSuspended(
+                                      context,
+                                      controller,
+                                      const RelayScreen(),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.xs),
+                                Expanded(
+                                  child: PressableButton(
+                                    key: const Key('home_badges_button'),
+                                    label: strings.t('home_badges'),
+                                    icon: Icons.workspace_premium_rounded,
+                                    variant: PressableButtonVariant.neutral,
+                                    compact: true,
+                                    onPressed: () => _pushSuspended(
+                                      context,
+                                      controller,
+                                      const AchievementsScreen(),
                                     ),
                                   ),
                                 ),

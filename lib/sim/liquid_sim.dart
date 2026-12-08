@@ -482,6 +482,97 @@ class LiquidSim {
         (math.max(_h[0], _h[columns - 1]) / rimHeightMeters).clamp(0.0, 1.0);
   }
 
+  /// Creates a volume-preserving clone resampled to [newColumns] (used by the
+  /// Tray-of-Three auto-downgrade performance gate `16 -> 12` columns).
+  LiquidSim cloneWithColumns(int newColumns) {
+    final targetCols = newColumns.clamp(
+      LiquidSimConfig.minColumns,
+      LiquidSimConfig.maxColumns,
+    );
+    final cloned = LiquidSim(
+      spec: _spec,
+      columns: targetCols,
+      widthMeters: widthMeters,
+      rimHeightMeters: rimHeightMeters,
+      initialFillFraction: initialFillFraction,
+      density: _density,
+      damping: _damping,
+      viscosity: _viscosity,
+      foamGain: _foamGain,
+      foamDecay: _foamDecay,
+      fizz: _fizz,
+      initialFoamFraction: _initialFoamFraction,
+      spillBlockFraction: _spillBlockFraction,
+      iceCubeCount: _iceCubeCount,
+    );
+
+    if (targetCols == columns) {
+      for (var i = 0; i < columns; i++) {
+        cloned._h[i] = _h[i];
+        cloned._foam[i] = _foam[i];
+        cloned._foamNext[i] = _foam[i];
+      }
+      for (var k = 0; k <= columns; k++) {
+        cloned._u[k] = _u[k];
+        cloned._uNext[k] = _u[k];
+        cloned._uPrev[k] = _u[k];
+      }
+    } else {
+      var resampledSum = 0.0;
+      for (var j = 0; j < targetCols; j++) {
+        final srcPos = targetCols > 1
+            ? (j / (targetCols - 1)) * (columns - 1)
+            : 0.0;
+        final i0 = srcPos.floor().clamp(0, columns - 1);
+        final i1 = math.min(i0 + 1, columns - 1);
+        final t = srcPos - i0;
+        final hVal = (_h[i0] + (_h[i1] - _h[i0]) * t).clamp(
+          0.0,
+          rimHeightMeters,
+        );
+        cloned._h[j] = hVal;
+        cloned._foam[j] = _foam[i0] + (_foam[i1] - _foam[i0]) * t;
+        cloned._foamNext[j] = cloned._foam[j];
+        resampledSum += hVal;
+      }
+      // Match exact pre-downgrade liquid volume inside [0, rimHeightMeters].
+      final currentResampledVol = resampledSum * cloned.dx;
+      if (currentResampledVol > 1e-12 && _liquidVolume >= 0.0) {
+        final scale = _liquidVolume / currentResampledVol;
+        for (var j = 0; j < targetCols; j++) {
+          cloned._h[j] = (cloned._h[j] * scale).clamp(0.0, rimHeightMeters);
+        }
+      }
+      for (var k = 1; k < targetCols; k++) {
+        final srcPos = (k / targetCols) * columns;
+        final k0 = srcPos.floor().clamp(0, columns);
+        final k1 = math.min(k0 + 1, columns);
+        final t = srcPos - k0;
+        final uVal = _u[k0] + (_u[k1] - _u[k0]) * t;
+        cloned._u[k] = uVal;
+        cloned._uNext[k] = uVal;
+        cloned._uPrev[k] = uVal;
+      }
+    }
+
+    cloned._totalSpilled = _totalSpilled;
+    cloned._totalSipped = _totalSipped;
+    cloned._sloshEnergy = _sloshEnergy;
+    cloned._foamSuppressionMultiplier = _foamSuppressionMultiplier;
+    cloned._prevGy = _prevGy;
+    cloned._hasPrevGy = _hasPrevGy;
+    cloned._cherryAttached = _cherryAttached;
+    cloned._cherryDroppedThisStep = _cherryDroppedThisStep;
+    cloned._cherryXNorm = _cherryXNorm;
+    cloned._cherryVx = _cherryVx;
+    cloned._cherryYFrac = _cherryYFrac;
+    cloned._cherryAngleRad = _cherryAngleRad;
+    cloned._cherryDropSide = _cherryDropSide;
+    cloned._cherryPenaltyFraction = _cherryPenaltyFraction;
+    cloned._syncHeightMetrics();
+    return cloned;
+  }
+
   /// Computes theoretical first-mode sloshing period `2*pi / omega` (seconds).
   double theoreticalFirstModePeriodSeconds({
     double gScale = LiquidSimConfig.defaultGScale,

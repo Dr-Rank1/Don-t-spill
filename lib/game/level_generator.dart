@@ -34,10 +34,11 @@ class LevelGenerator {
   /// Deterministic RNG seed.
   final int seed;
 
-  /// Computes a canonical UTC calendar seed for a Daily Challenge date.
+  /// Computes the canonical `YYYYMMDD` UTC seed for a Daily Delivery date so
+  /// players across all time zones receive the identical course.
   static int dailySeedForDate(DateTime date) {
     final utc = date.toUtc();
-    return utc.year * 10000 + utc.month * 100 + utc.day + 90210;
+    return utc.year * 10000 + utc.month * 100 + utc.day;
   }
 
   /// Generates a playable, validated [LevelSpec].

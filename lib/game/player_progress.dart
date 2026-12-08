@@ -207,6 +207,10 @@ class PlayerProgress extends ChangeNotifier {
   /// Best stars earned on [levelId] (`0..3`).
   int bestStarsForLevel(String levelId) => _bestStarsByLevel[levelId] ?? 0;
 
+  /// Read-only view of best stars earned per level ID.
+  Map<String, int> get bestStarsByLevel =>
+      Map<String, int>.unmodifiable(_bestStarsByLevel);
+
   /// Returns true if an item is unlocked natively or via [devUnlockAll].
   bool isUnlocked(ShopCategory category, String id) {
     if (_devUnlockAll) {

@@ -614,6 +614,7 @@ class StageForegroundPainter extends CustomPainter {
     this.trailSamples,
     this.trailNowSeconds,
     this.forceTierA = false,
+    this.multiCups,
     super.repaint,
   });
 
@@ -648,6 +649,7 @@ class StageForegroundPainter extends CustomPainter {
   final List<TrayTrailSample>? trailSamples;
   final double? trailNowSeconds;
   final bool forceTierA;
+  final List<TrayCupRenderSnapshot>? multiCups;
 
   final WaiterFigureRenderer _waiter = WaiterFigureRenderer();
   final CustomerFigureRenderer _customer = CustomerFigureRenderer();
@@ -700,6 +702,7 @@ class StageForegroundPainter extends CustomPainter {
       trailSamples: trailSamples,
       trailNowSeconds: trailNowSeconds,
       forceTierA: forceTierA,
+      multiCups: multiCups,
     );
   }
 
@@ -710,5 +713,6 @@ class StageForegroundPainter extends CustomPainter {
       oldDelegate.expression != expression ||
       oldDelegate.customerArchetype != customerArchetype ||
       oldDelegate.customerReaction != customerReaction ||
-      oldDelegate.customerDistancePx != customerDistancePx;
+      oldDelegate.customerDistancePx != customerDistancePx ||
+      oldDelegate.multiCups?.length != multiCups?.length;
 }

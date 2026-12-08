@@ -45,6 +45,7 @@ class LevelSpec {
     this.isBoss = false,
     this.specialOrderDrinkId,
     this.allowDrinkChoice = true,
+    this.cupCount = 1,
   });
 
   /// Parses JSON map into [LevelSpec]. Throws [FormatException] or
@@ -98,6 +99,7 @@ class LevelSpec {
       isBoss: json['isBoss'] as bool? ?? false,
       specialOrderDrinkId: specialOrderDrinkId,
       allowDrinkChoice: json['allowDrinkChoice'] as bool? ?? true,
+      cupCount: (json['cupCount'] as num?)?.toInt() ?? 1,
     );
 
     LevelValidator.assertValid(spec);
@@ -129,6 +131,15 @@ class LevelSpec {
 
   /// Whether player may freely swap among unlocked drinks before starting.
   final bool allowDrinkChoice;
+
+  /// Explicit cup count configured for this shift (`3` on Tray of Three).
+  final int cupCount;
+
+  /// Effective cup count carried on Baraka's tray (`3` on `w3_l06` / Tray of Three).
+  int get effectiveCupCount => cupCount > 1 ? cupCount : (id == 'w3_l06' ? 3 : 1);
+
+  /// True when this level carries multiple independent glasses on one tray.
+  bool get isTrayOfThree => effectiveCupCount >= 3;
 
   /// Resolves display title falling back to formatted [id].
   String get displayTitle => title ?? id.toUpperCase();
@@ -298,6 +309,9 @@ abstract final class LevelCatalog {
     'w3_l04',
     'w3_l05',
     'w3_l06',
+    'w4_l06',
+    'w5_l06',
+    'w6_l06',
   ];
 
   /// Returns asset path for level [id].

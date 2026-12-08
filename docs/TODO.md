@@ -19,7 +19,7 @@ Items intentionally deferred from Milestone 1 so there are no silent placeholder
 - [x] Author all 6 world visual specs (`assets/worlds/*.json`) with palettes, 3–4 parallax layers (`<= 40` draw ops), ground surfaces, and ambient particles.
 - [x] Define level & hazard telegraph (>= 1.2 s lead time) course schemas, World 1–3 campaign levels (`w1_l01..w3_l06`), scoring, Special Orders (`+20%`), and Endless/Daily procedural generator.
 - [x] Implement 8 drinks (including `Iced Drink` 1D floaters & `Milkshake` cherry), 5 cups (`Tumbler`, `Mug`, `Tall Glass`, `Wide Bowl`, `Lidded Paper Cup`), 4 trays, 3 perks, and star/tip unlock catalogs (`assets/data/*.json`).
-- [ ] Author authored campaign levels for Worlds 4–6 (`lamu_dhow`, `mara_sundowner`, `orbit_cafe`).
+- [ ] Author remaining Levels 1–5 for Worlds 4–6 (`lamu_dhow`, `mara_sundowner`, `orbit_cafe`; boss levels `w4_l06`, `w5_l06`, `w6_l06` + `w1_l06..w3_l06` including *Tray of Three* are shipped).
 
 ## Audio, Haptics & Juice (`lib/audio/`, `tool/`)
 - [x] Create deterministic synthesis script `tool/generate_sfx.dart` producing 25 44.1 kHz 16-bit mono WAV assets (`assets/audio/`, zero clipping).
@@ -27,7 +27,8 @@ Items intentionally deferred from Milestone 1 so there are no silent placeholder
 
 ## App Shell, Onboarding, Localization & HUD (`lib/ui/`)
 - [x] Build `1.5 s` animated liquid Splash, first-launch `Calibration -> Level 1` onboarding, interactive Tutorial Levels 1–3 coach marks, sloshing liquid-glyph Home, 6-world Map, Level Select grid, Pre-Level card, left Liquid Vial, spirit-level Steady-o-meter, Result Slosh Chart, Shop, and EN/Kiswahili zero-codegen localization.
-- [ ] Persist `PlayerProgress` and `PlayerSettings` across app restarts with local key-value storage (`shared_preferences` or JSON file).
+- [x] Build Endless Marathon (200 m checkpoints, Top 10), Daily Delivery (`YYYYMMDD` UTC seed, 1 official + practice, streak, PNG Share Card via `share_plus`), 2-player Pass-and-Play Relay + Podium, and 20 shape-drawn Achievements.
+- [ ] Back `SaveStore` (`lib/data/save_store.dart`) plus `PlayerProgress`/`PlayerSettings` with `shared_preferences` or local JSON file persistence across full cold process restarts (currently persisted across app session & tests via `InMemorySaveStore` stub).
 
 ## Monetization & Platform (`lib/monetization/`, `integration_test/`)
 - [ ] Define non-intrusive tip-jar / cosmetic unlock hooks in `lib/monetization/`.

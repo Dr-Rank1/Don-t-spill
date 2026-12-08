@@ -10,10 +10,12 @@ import 'core/config.dart';
 import 'core/tilt_source.dart';
 import 'data/game_catalog.dart';
 import 'data/level_spec.dart';
+import 'data/save_store.dart';
 import 'data/world_spec.dart';
 import 'game/hello_glass_controller.dart';
 import 'game/player_progress.dart';
 import 'game/player_settings.dart';
+import 'game/replay_progress.dart';
 import 'ui/calibration_screen.dart';
 import 'ui/game_screen.dart';
 import 'ui/hello_glass_screen.dart';
@@ -61,6 +63,8 @@ class DontSpillApp extends StatefulWidget {
     this.controllerFactory,
     this.settingsFactory,
     this.progressFactory,
+    this.replayProgressFactory,
+    this.saveStore,
     this.audioService,
     this.hapticsService,
     this.autoInitServices = true,
@@ -90,6 +94,12 @@ class DontSpillApp extends StatefulWidget {
   /// Optional player progress factory used by widget tests.
   final PlayerProgress Function()? progressFactory;
 
+  /// Optional replay progress factory used by widget tests.
+  final ReplayProgress Function()? replayProgressFactory;
+
+  /// Optional persistent save store injected for testing.
+  final SaveStore? saveStore;
+
   /// Optional audio service override (used in headless tests).
   final AudioService? audioService;
 
@@ -107,6 +117,7 @@ class _DontSpillAppState extends State<DontSpillApp> {
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   late final PlayerSettings _settings;
   late final PlayerProgress _progress;
+  late final ReplayProgress _replayProgress;
   late final AudioService _audio;
   late final HapticsService _haptics;
 
@@ -115,6 +126,9 @@ class _DontSpillAppState extends State<DontSpillApp> {
     super.initState();
     _settings = widget.settingsFactory?.call() ?? PlayerSettings();
     _progress = widget.progressFactory?.call() ?? PlayerProgress();
+    _replayProgress =
+        widget.replayProgressFactory?.call() ??
+        ReplayProgress(store: widget.saveStore);
     _audio = widget.audioService ?? AudioService();
     _haptics = widget.hapticsService ?? HapticsService();
     _settings.addListener(_syncAudioAndHaptics);
@@ -220,6 +234,7 @@ class _DontSpillAppState extends State<DontSpillApp> {
       providers: [
         ChangeNotifierProvider<PlayerSettings>.value(value: _settings),
         ChangeNotifierProvider<PlayerProgress>.value(value: _progress),
+        ChangeNotifierProvider<ReplayProgress>.value(value: _replayProgress),
         Provider<AudioService>.value(value: _audio),
         Provider<HapticsService>.value(value: _haptics),
         Provider<TiltSource Function()?>.value(

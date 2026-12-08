@@ -16,6 +16,34 @@ import 'glass_painter.dart';
 import 'liquid_painter.dart';
 import 'particles.dart';
 
+/// Visual snapshot for one cup on a multi-cup tray (Tray of Three).
+class TrayCupRenderSnapshot {
+  /// Creates a cup render snapshot.
+  const TrayCupRenderSnapshot({
+    required this.heights,
+    required this.foam,
+    required this.sloshEnergy,
+    required this.nearRimRatio,
+    required this.remainingFraction,
+    this.iceSim,
+    this.cherryAttached = false,
+    this.cherryXNorm = 0.5,
+    this.cherryYFrac = 0.85,
+    this.cherryAngleRad = 0.0,
+  });
+
+  final Float64List heights;
+  final Float64List foam;
+  final double sloshEnergy;
+  final double nearRimRatio;
+  final double remainingFraction;
+  final IceFloaterSim? iceSim;
+  final bool cherryAttached;
+  final double cherryXNorm;
+  final double cherryYFrac;
+  final double cherryAngleRad;
+}
+
 /// Procedural Baraka waiter renderer built purely from circles and rounded
 /// rectangles with precreated [Paint] objects, synchronized walk gait,
 /// squash-and-stretch, expression states, skin color parameters, and a live
@@ -102,6 +130,7 @@ class WaiterFigureRenderer {
     List<TrayTrailSample>? trailSamples,
     double? trailNowSeconds,
     bool forceTierA = false,
+    List<TrayCupRenderSnapshot>? multiCups,
   }) {
     final s = figureHeightPx / 160.0;
 
@@ -223,6 +252,7 @@ class WaiterFigureRenderer {
       trailSamples: trailSamples,
       trailNowSeconds: trailNowSeconds ?? timeSeconds,
       forceTierA: forceTierA,
+      multiCups: multiCups,
     );
 
     canvas.restore();
@@ -532,7 +562,29 @@ class WaiterFigureRenderer {
     required List<TrayTrailSample>? trailSamples,
     required double trailNowSeconds,
     required bool forceTierA,
+    List<TrayCupRenderSnapshot>? multiCups,
   }) {
+    if (multiCups != null && multiCups.length >= 2) {
+      _paintMultiCupTrayAndDrinks(
+        canvas: canvas,
+        trayPivot: trayPivot,
+        trayAngleRad: trayAngleRad,
+        s: s,
+        glassShape: glassShape,
+        liquidSpec: liquidSpec,
+        timeSeconds: timeSeconds,
+        qualityTier: qualityTier,
+        liquidPainter: liquidPainter,
+        shaderCache: shaderCache,
+        particles: particles,
+        tray: tray,
+        trailSamples: trailSamples,
+        trailNowSeconds: trailNowSeconds,
+        cups: multiCups,
+      );
+      return;
+    }
+
     final vesselSize = Size(114.0 * s, 114.0 * s);
     final geometry = GlassPainter.buildGeometry(
       canvasSize: vesselSize,
@@ -627,6 +679,125 @@ class WaiterFigureRenderer {
       nearRimRatio: nearRimRatio,
       liquidSpec: liquidSpec,
     );
+
+    canvas.restore();
+
+    if (particles != null) {
+      canvas.save();
+      canvas.translate(trayPivot.dx, trayPivot.dy);
+      particles.paintExterior(canvas);
+      canvas.restore();
+    }
+  }
+
+  void _paintMultiCupTrayAndDrinks({
+    required Canvas canvas,
+    required Offset trayPivot,
+    required double trayAngleRad,
+    required double s,
+    required GlassShape glassShape,
+    required LiquidSpec? liquidSpec,
+    required double timeSeconds,
+    required QualityTier qualityTier,
+    required LiquidPainter? liquidPainter,
+    required LiquidShaderCache? shaderCache,
+    required ParticleSystem? particles,
+    required TraySpec tray,
+    required List<TrayTrailSample>? trailSamples,
+    required double trailNowSeconds,
+    required List<TrayCupRenderSnapshot> cups,
+  }) {
+    final wideHalfWidth = 58.0 * s;
+    if (trailSamples != null) {
+      canvas.save();
+      canvas.translate(trayPivot.dx, trayPivot.dy);
+      DrinkAccentsPainter.paintTrayGhostTrail(
+        canvas: canvas,
+        samples: trailSamples,
+        nowSeconds: trailNowSeconds,
+        arcRadiusPx: wideHalfWidth,
+      );
+      canvas.restore();
+    }
+
+    final cupSize = Size(72.0 * s, 72.0 * s);
+    final cupGeo = GlassPainter.buildGeometry(
+      canvasSize: cupSize,
+      shape: glassShape,
+      heightOccupancy: 0.56,
+      trayPaddingPx: 6.0 * s,
+    );
+
+    final anyCaution = cups.any(
+      (c) => c.nearRimRatio >= 0.92 || c.remainingFraction < 0.28,
+    );
+
+    canvas.save();
+    canvas.translate(trayPivot.dx, trayPivot.dy);
+    canvas.rotate(trayAngleRad);
+
+    _glassPainter.paintTrayPlatter(
+      canvas,
+      halfWidthPx: wideHalfWidth,
+      bottomHalfWidthPx: wideHalfWidth - 10.0 * s,
+      isCaution: anyCaution,
+      tray: tray,
+    );
+
+    final spanX = 33.0 * s;
+    final n = cups.length;
+    for (var idx = 0; idx < n; idx++) {
+      final cup = cups[idx];
+      final norm = n == 1 ? 0.0 : (idx / (n - 1)) * 2.0 - 1.0;
+      final offsetX = norm * spanX;
+      canvas.save();
+      canvas.translate(offsetX, 0.0);
+
+      _glassPainter.paintBackWall(
+        canvas,
+        cupGeo,
+        isCaution: cup.nearRimRatio >= 0.92 || cup.remainingFraction < 0.28,
+        tray: tray,
+        paintTray: false,
+      );
+
+      if (liquidSpec != null && liquidPainter != null) {
+        canvas.save();
+        canvas.clipPath(cupGeo.interiorClipPath);
+        liquidPainter.paint(
+          canvas: canvas,
+          interiorBounds: cupGeo.interiorBounds,
+          heights: cup.heights,
+          foam: cup.foam,
+          spec: liquidSpec,
+          rimHeightMeters: cupGeo.spec.rimHeightMeters,
+          sloshEnergy: cup.sloshEnergy,
+          timeSeconds: timeSeconds,
+          qualityTier: qualityTier,
+          shaderCache: shaderCache,
+          forceTierA: true,
+          paintInteriorBubbles: idx == 1 && particles != null
+              ? (c) {
+                  particles.paintInterior(
+                    canvas: c,
+                    interiorBounds: cupGeo.interiorBounds,
+                    widthAtYNorm: cupGeo.interiorWidthAtYNorm,
+                  );
+                }
+              : null,
+        );
+        canvas.restore();
+      }
+
+      _glassPainter.paintFrontGlass(
+        canvas,
+        cupGeo,
+        nearRimRatio: cup.nearRimRatio,
+        liquidSpec: liquidSpec,
+      );
+
+      canvas.restore();
+    }
 
     canvas.restore();
 

@@ -1,0 +1,24 @@
+{
+  "id": "w4_l06",
+  "title": "Storm Crossing",
+  "subtitle": "Boss: Deep-sea monsoon swells and biting coastal gusts across the Lamu dhow",
+  "world": "lamu_dhow",
+  "drink": "water",
+  "cup": "tumbler",
+  "specialOrder": "mango_juice",
+  "allowDrinkChoice": true,
+  "fill": 0.82,
+  "lengthMeters": 62,
+  "baseSpeed": 1.04,
+  "starThresholds": [0.54, 0.74, 0.88],
+  "customer": "curious_tourist",
+  "fatigueStrength": 0.25,
+  "isBoss": true,
+  "events": [
+    {"at": 8.0, "type": "wave_roll", "dir": 1, "magnitude": 0.65, "duration": 3.5, "period": 3.6, "telegraphDistance": 4.0},
+    {"at": 22.0, "type": "gust", "dir": -1, "magnitude": 0.55, "duration": 2.2, "telegraphDistance": 4.0},
+    {"at": 32.0, "type": "rest_stop", "magnitude": 0.0, "telegraphDistance": 4.0},
+    {"at": 38.0, "type": "wave_roll", "dir": -1, "magnitude": 0.78, "duration": 4.0, "period": 3.2, "telegraphDistance": 4.0},
+    {"at": 53.0, "type": "gust", "dir": 1, "magnitude": 0.58, "duration": 2.0, "telegraphDistance": 4.0}
+  ]
+}

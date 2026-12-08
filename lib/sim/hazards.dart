@@ -361,7 +361,22 @@ class HazardEngine {
           ? (spec.direction >= 0 ? 1 : -1)
           : (rng.nextBool() ? 1 : -1);
       return _RuntimeHazardState(spec: spec, resolvedDir: dir);
-    }, growable: false);
+    }, growable: true);
+  }
+
+  /// Appends additional dynamically generated hazard events (Endless Marathon).
+  void appendEvents(List<HazardEventSpec> extra, {int seed = 999}) {
+    if (extra.isEmpty) {
+      return;
+    }
+    _events.addAll(_buildRuntimeStates(extra, seed));
+  }
+
+  /// Replaces the event schedule cleanly on Marathon restart.
+  void replaceEvents(List<HazardEventSpec> nextEvents, {int seed = 2026}) {
+    _events
+      ..clear()
+      ..addAll(_buildRuntimeStates(nextEvents, seed));
   }
 
   /// Active & upcoming telegraphed hazards around current course meters.

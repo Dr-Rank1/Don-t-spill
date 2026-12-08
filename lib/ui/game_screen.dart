@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -11,10 +12,12 @@ import '../core/config.dart';
 import '../core/tilt_source.dart';
 import '../data/level_spec.dart';
 import '../data/world_spec.dart';
+import '../game/achievements.dart';
 import '../game/level_generator.dart';
 import '../game/level_runner.dart';
 import '../game/player_progress.dart';
 import '../game/player_settings.dart';
+import '../game/replay_progress.dart';
 import '../game/scoring.dart';
 import '../render/customer_painter.dart';
 import '../render/hazard_painter.dart';
@@ -43,6 +46,13 @@ class GameScreen extends StatefulWidget {
     this.worldsOverride,
     this.runnerFactory,
     this.tiltSourceFactory,
+    this.isMarathonMode = false,
+    this.marathonSeed = 2026,
+    this.isDailyMode = false,
+    this.relayPlayerLabel,
+    this.onMarathonFinished,
+    this.onDailyFinished,
+    this.onRelayTurnComplete,
   });
 
   /// Optional campaign level ID to start immediately (e.g. `'w1_l01'`).
@@ -55,6 +65,40 @@ class GameScreen extends StatefulWidget {
   final List<WorldSpec>? worldsOverride;
   final LevelRunner Function(LevelSpec level, WorldSpec world)? runnerFactory;
   final TiltSource Function()? tiltSourceFactory;
+
+  /// Enables unbounded Endless Marathon mechanics (checkpoints every 200 m, no sips).
+  final bool isMarathonMode;
+
+  /// Deterministic chunk seed when [isMarathonMode] is active.
+  final int marathonSeed;
+
+  /// Marks this shift as an official/practice Daily Delivery run.
+  final bool isDailyMode;
+
+  /// Player banner when inside a 2-player Pass-and-Play Relay turn.
+  final String? relayPlayerLabel;
+
+  /// Callback fired once when a Marathon run finishes or banks cleanly.
+  final void Function(
+    double distanceMeters,
+    double remainingFraction,
+    String drinkId,
+    String cupId,
+  )?
+  onMarathonFinished;
+
+  /// Callback fired once when a Daily Delivery run finishes cleanly.
+  final void Function(
+    LevelScore score, {
+    required int spillMarks,
+    required String drinkId,
+    required String cupId,
+    required bool survivedMonkeyAt100,
+  })?
+  onDailyFinished;
+
+  /// Callback fired when the current Relay player locks in their score.
+  final ValueChanged<LevelScore>? onRelayTurnComplete;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -72,6 +116,20 @@ class _GameScreenState extends State<GameScreen> {
   String? _loadError;
   LevelRunner? _runner;
   String? _lastCreditedRunKey;
+  bool _timingsRegistered = false;
+
+  void _onFrameTimings(List<FrameTiming> timings) {
+    final runner = _runner;
+    if (runner == null || !runner.isTrayOfThree) {
+      return;
+    }
+    for (final timing in timings) {
+      final workMs =
+          (timing.buildDuration + timing.rasterDuration).inMicroseconds /
+          1000.0;
+      runner.recordFrameWorkDurationMs(workMs);
+    }
+  }
 
   @override
   void initState() {
@@ -175,7 +233,13 @@ class _GameScreenState extends State<GameScreen> {
             audioService: audio,
             hapticsService: haptics,
             winStreak: _winStreak,
+            isMarathon: widget.isMarathonMode,
+            marathonSeed: widget.marathonSeed,
           );
+      if (!_timingsRegistered) {
+        SchedulerBinding.instance.addTimingsCallback(_onFrameTimings);
+        _timingsRegistered = true;
+      }
       setState(() {
         _runner = created;
       });
@@ -286,24 +350,70 @@ class _GameScreenState extends State<GameScreen> {
     if (score == null) {
       return;
     }
-    final progress = context.read<PlayerProgress?>();
-    if (progress == null) {
+    final runner = _runner;
+    if (runner == null) {
       return;
     }
+    final progress = context.read<PlayerProgress?>();
+    final replay = context.read<ReplayProgress?>();
     final runKey = '${score.levelId}_${score.elapsedSeconds.toStringAsFixed(3)}';
     if (_lastCreditedRunKey == runKey) {
       return;
     }
     _lastCreditedRunKey = runKey;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        progress.recordRunResult(score);
+      if (!mounted) {
+        return;
+      }
+      if (widget.onDailyFinished != null) {
+        widget.onDailyFinished!(
+          score,
+          spillMarks: runner.spillMarkCount,
+          drinkId: runner.activeDrink.id,
+          cupId: runner.activeCupSpec.id,
+          survivedMonkeyAt100: runner.survivedMonkeyAmbushAt100,
+        );
+      } else if (widget.onMarathonFinished != null) {
+        widget.onMarathonFinished!(
+          runner.distanceMeters,
+          runner.effectiveRemainingFraction,
+          runner.activeDrink.id,
+          runner.activeCupSpec.id,
+        );
+      } else {
+        progress?.recordRunResult(score);
+        replay?.recordCampaignRun(
+          run: AchievementRunContext(
+            score: score,
+            drinkId: runner.activeDrink.id,
+            cupId: runner.activeCupSpec.id,
+            cupCount: runner.activeCupCount,
+            minCupRemainingFraction: runner.minCupRemainingFraction,
+            survivedMonkeyAmbushAt100: runner.survivedMonkeyAmbushAt100,
+          ),
+          bestStarsByLevel: progress?.bestStarsByLevel ?? const <String, int>{},
+        );
+      }
+      final toast = replay?.consumeNextUnlockedToast();
+      if (toast != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            key: const Key('achievement_unlock_toast'),
+            content: Text('Badge Unlocked: ${toast.title}!'),
+            backgroundColor: AppColors.coastalTealDark,
+            duration: const Duration(milliseconds: 2200),
+          ),
+        );
       }
     });
   }
 
   @override
   void dispose() {
+    if (_timingsRegistered) {
+      SchedulerBinding.instance.removeTimingsCallback(_onFrameTimings);
+      _timingsRegistered = false;
+    }
     _runner?.dispose();
     _focusNode.dispose();
     super.dispose();
@@ -385,6 +495,7 @@ class _GameScreenState extends State<GameScreen> {
                             runner: runner,
                             progress: progress,
                             strings: strings,
+                            relayPlayerLabel: widget.relayPlayerLabel,
                             onBack: () => Navigator.of(context).maybePop(),
                           ),
                           const SizedBox(height: 2),
@@ -419,6 +530,7 @@ class _GameScreenState extends State<GameScreen> {
                                   },
                                   onNextLevel: _advanceNextLevel,
                                   onOpenMap: _openWorldMap,
+                                  onRelayFinish: widget.onRelayTurnComplete,
                                 ),
                                 if (_showLoadoutCard && progress != null)
                                   ColoredBox(
@@ -472,12 +584,14 @@ class _TopGameHeader extends StatelessWidget {
     required this.progress,
     required this.strings,
     required this.onBack,
+    this.relayPlayerLabel,
   });
 
   final LevelRunner runner;
   final PlayerProgress? progress;
   final AppStrings strings;
   final VoidCallback onBack;
+  final String? relayPlayerLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -502,7 +616,9 @@ class _TopGameHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                runner.level.displayTitle,
+                relayPlayerLabel != null
+                    ? '$relayPlayerLabel • ${runner.level.displayTitle}'
+                    : runner.level.displayTitle,
                 key: const Key('game_level_title'),
                 style: AppTypography.cardTitle.copyWith(fontSize: 15),
                 overflow: TextOverflow.ellipsis,
@@ -604,6 +720,7 @@ class _PlayStageArea extends StatelessWidget {
     required this.onSkipTutorial,
     required this.onNextLevel,
     required this.onOpenMap,
+    this.onRelayFinish,
   });
 
   final LevelRunner runner;
@@ -613,6 +730,7 @@ class _PlayStageArea extends StatelessWidget {
   final VoidCallback onSkipTutorial;
   final ValueChanged<LevelScore> onNextLevel;
   final VoidCallback onOpenMap;
+  final ValueChanged<LevelScore>? onRelayFinish;
 
   @override
   Widget build(BuildContext context) {
@@ -647,11 +765,12 @@ class _PlayStageArea extends StatelessWidget {
       customerReaction: runner.customerReaction,
       characterScreenOffsetX: 0.0,
       customerDistancePx: runner.customerDistancePx,
+      multiCups: runner.multiCupRenderSnapshots,
     );
 
     final score = runner.finalScore;
     final juice = runner.juice;
-    final remainingFrac = runner.sim.effectiveRemainingFraction;
+    final remainingFrac = runner.effectiveRemainingFraction;
     final remainingPct = (remainingFrac * 100).round();
 
     return Container(
@@ -758,7 +877,9 @@ class _PlayStageArea extends StatelessWidget {
                         border: Border.all(color: AppColors.ink, width: 1.8),
                       ),
                       child: Text(
-                        '${runner.distanceMeters.toStringAsFixed(0)}/${runner.level.lengthMeters.toStringAsFixed(0)} m',
+                        runner.isMarathon
+                            ? '${runner.distanceMeters.toStringAsFixed(0)}m • ${runner.marathonScore} pts'
+                            : '${runner.distanceMeters.toStringAsFixed(0)}/${runner.level.lengthMeters.toStringAsFixed(0)} m',
                         key: const Key('game_distance_readout'),
                         style: AppTypography.label.copyWith(color: AppColors.ink),
                       ),
@@ -792,19 +913,50 @@ class _PlayStageArea extends StatelessWidget {
                   Expanded(
                     child: SizedBox(
                       key: const Key('hud_liquid_vial'),
-                      width: 24,
-                      child: CustomPaint(
-                        painter: LiquidVialPainter(
-                          fillFraction: remainingFrac,
-                          liquidTopColor: Color(
-                            runner.activeDrink.colorStops.last,
-                          ),
-                          liquidBottomColor: Color(
-                            runner.activeDrink.colorStops.first,
-                          ),
-                          phaseSeconds: runner.timeSeconds,
-                        ),
-                      ),
+                      width: runner.isTrayOfThree ? 44 : 24,
+                      child: runner.isTrayOfThree
+                          ? Row(
+                              children: <Widget>[
+                                for (var c = 0; c < runner.cupSims.length; c++) ...<Widget>[
+                                  Expanded(
+                                    child: CustomPaint(
+                                      painter: LiquidVialPainter(
+                                        fillFraction: runner
+                                            .cupSims[c]
+                                            .effectiveRemainingFraction,
+                                        liquidTopColor:
+                                            runner
+                                                    .cupSims[c]
+                                                    .effectiveRemainingFraction <
+                                                0.25
+                                            ? AppColors.coralAlert
+                                            : Color(
+                                                runner.activeDrink.colorStops.last,
+                                              ),
+                                        liquidBottomColor: Color(
+                                          runner.activeDrink.colorStops.first,
+                                        ),
+                                        phaseSeconds: runner.timeSeconds + c * 0.4,
+                                      ),
+                                    ),
+                                  ),
+                                  if (c < runner.cupSims.length - 1)
+                                    const SizedBox(width: 2),
+                                ],
+                              ],
+                            )
+                          : CustomPaint(
+                              painter: LiquidVialPainter(
+                                fillFraction: remainingFrac,
+                                liquidTopColor: Color(
+                                  runner.activeDrink.colorStops.last,
+                                ),
+                                liquidBottomColor: Color(
+                                  runner.activeDrink.colorStops.first,
+                                ),
+                                phaseSeconds: runner.timeSeconds,
+                              ),
+                            ),
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -856,6 +1008,7 @@ class _PlayStageArea extends StatelessWidget {
               onRestart: runner.restart,
               onNext: () => onNextLevel(score),
               onOpenMap: onOpenMap,
+              onRelayFinish: onRelayFinish,
             ),
         ],
       ),
@@ -955,6 +1108,7 @@ class _ScoringResultOverlay extends StatefulWidget {
     required this.onRestart,
     required this.onNext,
     required this.onOpenMap,
+    this.onRelayFinish,
   });
 
   final LevelScore score;
@@ -966,6 +1120,7 @@ class _ScoringResultOverlay extends StatefulWidget {
   final VoidCallback onRestart;
   final VoidCallback onNext;
   final VoidCallback onOpenMap;
+  final ValueChanged<LevelScore>? onRelayFinish;
 
   @override
   State<_ScoringResultOverlay> createState() => _ScoringResultOverlayState();
@@ -1143,15 +1298,26 @@ class _ScoringResultOverlayState extends State<_ScoringResultOverlay>
                           ),
                         ],
                         const SizedBox(height: AppSpacing.sm),
-                        // Huge primary Retry button (< 1 s instant restart).
-                        PressableButton(
-                          key: const Key('game_retry_button'),
-                          label: strings.t('result_retry'),
-                          icon: Icons.replay_rounded,
-                          variant: PressableButtonVariant.danger,
-                          onPressed: widget.onRestart,
-                        ),
-                        const SizedBox(height: 6),
+                        if (widget.onRelayFinish != null) ...<Widget>[
+                          PressableButton(
+                            key: const Key('game_relay_lock_button'),
+                            label: strings.t('relay_lock_pass'),
+                            icon: Icons.check_circle_outline_rounded,
+                            variant: PressableButtonVariant.primary,
+                            onPressed: () => widget.onRelayFinish!(score),
+                          ),
+                          const SizedBox(height: 6),
+                        ] else ...<Widget>[
+                          // Huge primary Retry button (< 1 s instant restart).
+                          PressableButton(
+                            key: const Key('game_retry_button'),
+                            label: strings.t('result_retry'),
+                            icon: Icons.replay_rounded,
+                            variant: PressableButtonVariant.danger,
+                            onPressed: widget.onRestart,
+                          ),
+                          const SizedBox(height: 6),
+                        ],
                         Row(
                           children: <Widget>[
                             if (score.isCleared) ...<Widget>[
@@ -1257,11 +1423,21 @@ class _BottomPlayHud extends StatelessWidget {
       onPointerCancel: (_) => runner.setEmergencySipHeld(false),
       child: PressableButton(
         key: const Key('game_sip_button'),
-        label: strings.t('hud_sip'),
-        icon: Icons.local_drink_rounded,
-        variant: PressableButtonVariant.secondary,
+        label: runner.isMarathon
+            ? strings.t('marathon_bank')
+            : strings.t('hud_sip'),
+        icon: runner.isMarathon
+            ? Icons.savings_rounded
+            : Icons.local_drink_rounded,
+        variant: runner.isMarathon
+            ? PressableButtonVariant.primary
+            : PressableButtonVariant.secondary,
         compact: true,
-        onPressed: () {},
+        onPressed: runner.isMarathon
+            ? () {
+                runner.bankAndFinishMarathon();
+              }
+            : () {},
       ),
     );
 

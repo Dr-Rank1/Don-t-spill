@@ -1,0 +1,25 @@
+{
+  "id": "w6_l06",
+  "title": "Gravity Storm",
+  "subtitle": "Boss: Rapid orbital gravity pulses swing between featherlight and heavy",
+  "world": "orbit_cafe",
+  "drink": "glowing_potion",
+  "cup": "tall_glass",
+  "specialOrder": "glowing_potion",
+  "allowDrinkChoice": true,
+  "fill": 0.82,
+  "lengthMeters": 64,
+  "baseSpeed": 1.05,
+  "starThresholds": [0.52, 0.72, 0.86],
+  "customer": "hungry_kid",
+  "fatigueStrength": 0.25,
+  "isBoss": true,
+  "events": [
+    {"at": 8.0, "type": "low_g_pulse", "magnitude": 0.72, "duration": 2.4, "telegraphDistance": 4.0},
+    {"at": 19.5, "type": "low_g_pulse", "magnitude": 0.80, "duration": 2.4, "telegraphDistance": 4.0},
+    {"at": 30.0, "type": "gust", "dir": 1, "magnitude": 0.52, "duration": 1.8, "telegraphDistance": 4.0},
+    {"at": 38.0, "type": "rest_stop", "magnitude": 0.0, "telegraphDistance": 4.0},
+    {"at": 44.0, "type": "low_g_pulse", "magnitude": 0.88, "duration": 2.4, "telegraphDistance": 4.0},
+    {"at": 54.5, "type": "low_g_pulse", "magnitude": 0.92, "duration": 2.2, "telegraphDistance": 4.0}
+  ]
+}

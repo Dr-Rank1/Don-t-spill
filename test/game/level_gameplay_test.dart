@@ -114,8 +114,8 @@ void main() {
     });
   });
 
-  group('Bot Difficulty Validation Across All 18 Levels', () {
-    test('Expert bot earns 3 stars and Average bot earns >= 1 star on EVERY level 1..18', () {
+  group('Bot Difficulty Validation Across All 21 Levels', () {
+    test('Expert bot earns 3 stars and Average bot earns >= 1 star on EVERY level 1..21', () {
       final failures = <String>[];
       for (final level in levels) {
         final world = worldMap[level.worldId]!;
@@ -256,7 +256,7 @@ void main() {
       await tester.ensureVisible(pill18);
       await tester.tap(pill18);
       await tester.pump();
-      expect(find.text('Harambee Grand Toast'), findsOneWidget);
+      expect(find.text('Tray of Three'), findsOneWidget);
 
       // Test keyboard tilt & quick restart.
       await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);

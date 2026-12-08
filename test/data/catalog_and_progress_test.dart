@@ -55,9 +55,9 @@ void main() {
       expect(lid.tipMultiplier, closeTo(0.50, 1e-6));
     });
 
-    test('loads and validates all 18 campaign levels across Worlds 1-3', () async {
+    test('loads and validates all 21 campaign levels across Worlds 1-6', () async {
       final levels = await LevelCatalog.loadAll();
-      expect(levels.length, equals(18));
+      expect(levels.length, equals(21));
       for (final level in levels) {
         expect(LevelValidator.validate(level), isEmpty, reason: level.id);
       }

@@ -1,0 +1,24 @@
+{
+  "id": "w5_l06",
+  "title": "Monkey Heist",
+  "subtitle": "Boss: Bold vervet monkeys ambush your tray along the Mara dusk trail!",
+  "world": "mara_sundowner",
+  "drink": "honey_tea",
+  "cup": "tumbler",
+  "specialOrder": "iced_drink",
+  "allowDrinkChoice": true,
+  "fill": 0.84,
+  "lengthMeters": 62,
+  "baseSpeed": 1.04,
+  "starThresholds": [0.54, 0.74, 0.88],
+  "customer": "strict_auntie",
+  "fatigueStrength": 0.30,
+  "isBoss": true,
+  "events": [
+    {"at": 8.5, "type": "monkey_ambush", "dir": 1, "magnitude": 0.60, "telegraphDistance": 4.0},
+    {"at": 21.0, "type": "pothole", "dir": -1, "magnitude": 0.52, "telegraphDistance": 4.0},
+    {"at": 29.0, "type": "monkey_ambush", "dir": -1, "magnitude": 0.68, "telegraphDistance": 4.0},
+    {"at": 39.0, "type": "rest_stop", "magnitude": 0.0, "telegraphDistance": 4.0},
+    {"at": 46.0, "type": "monkey_ambush", "dir": 1, "magnitude": 0.72, "telegraphDistance": 4.0}
+  ]
+}

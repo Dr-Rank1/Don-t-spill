@@ -29,10 +29,10 @@ class LevelSelectScreen extends StatelessWidget {
 
   List<LevelSpec> _levelsForWorld() {
     final authored = levels.where((l) => l.worldId == world.id).toList();
-    if (authored.isNotEmpty) {
+    if (authored.length >= 3) {
       return authored;
     }
-    // Worlds 4-6 currently provide generated playable shifts until full authored chapters ship.
+    // Worlds 4-6 pair 3 deterministic warm-up shifts with their authored boss.
     return <LevelSpec>[
       for (var w = 1; w <= 3; w++)
         LevelGenerator(
@@ -40,6 +40,7 @@ class LevelSelectScreen extends StatelessWidget {
           difficulty: 0.25 + w * 0.2,
           seed: world.id.hashCode ^ (w * 31),
         ).generate(waveIndex: w),
+      ...authored,
     ];
   }
 

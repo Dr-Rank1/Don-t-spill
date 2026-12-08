@@ -2,6 +2,19 @@
 
 All notable changes to **Don't Spill** will be documented in this file.
 
+## [0.10.0] - 2026-12-08
+### Added
+- **Save Layer (`lib/data/save_store.dart`, `lib/game/replay_progress.dart`)**: Pure-Dart JSON-serializable `SaveStore` abstraction (`InMemorySaveStore` session store, `DailyCalendar` UTC math, Marathon leaderboard & Achievement persistence cleanly separated for one-swap disk/`SharedPreferences` storage in `docs/TODO.md`).
+- **Endless Marathon (`lib/game/marathon_generator.dart`, `lib/ui/marathon_screen.dart`, `lib/game/level_runner.dart`)**: Infinite streamed street with distance-ramped hazard chunks (`generateChunk`), disabled Emergency Sip refills (fill decreases strictly from spills), automatic `200 m` rest-table checkpoints, live `Score = distance x remaining%` tracking, `"Bank Score"` HUD finish, and Top 10 local leaderboard sorted descending.
+- **Daily Delivery & Share Card (`lib/ui/daily_screen.dart`, `lib/ui/daily_share_card.dart`)**: Worldwide deterministic `YYYYMMDD` UTC seed (`LevelGenerator.dailySeedForDate`), single official attempt per UTC calendar day paired with unlimited `"Practice Mode"` replays, consecutive UTC streak counter, and `RepaintBoundary`-to-PNG Share Card (procedural glass fill graphic, date, remaining %, steadiness %, streak, emoji strip) exported via `share_plus: 13.3.1`.
+- **Pass-and-Play Relay (`lib/ui/relay_screen.dart`)**: Two-player single-device Relay mode: lobby with seeded course selector, Player 1 run -> spoiler-free `"Pass Phone to Player 2"` handoff -> identical seeded Player 2 run with fresh glass -> side-by-side Podium comparing remaining %, steadiness %, tips, stars, and playful Kenyan commentary (`RelayPodiumCaptions`).
+- **All 6 World Bosses & `"Tray of Three"` Multi-Cup Physics (`assets/levels/w1_l06.json..w6_l06.json`, `lib/render/waiter_painter.dart`, `lib/render/glass_painter.dart`)**:
+  - Updated W1 `"Mama Mboga's Rush Hour"` with escalating market-crowd shove frequency.
+  - Upgraded W3 `"Tray of Three"` (`w3_l06.json`) to carry 3 independent `16`-column `LiquidSim` vessels on one wide serving tray (`StageForegroundPainter` + 3 HUD mini vials), coupling outer cups with tray rotational offset accelerations, scoring by 3-cup average, failing immediately if any single cup drops below `20%`, and auto-downgrading `16 -> 12` columns when rolling frame work exceeds `10.5 ms`.
+  - Authored W4 `"Storm Crossing"` (`lamu_dhow`), W5 `"Monkey Heist"` (`mara_sundowner`), and W6 `"Gravity Storm"` (`orbit_cafe`), registered all 21 campaign levels in `LevelCatalog.levelIds`, and verified `BotPlayer(BotSkill.expert)` earns `3★` on every boss W1–W6.
+- **20 Procedural Achievements (`lib/game/achievements.dart`, `lib/render/achievement_icon_painter.dart`, `lib/ui/achievements_screen.dart`)**: 20 local badges with shape-drawn vector icons (`First Zero Spill`, `Kibera Legend` 3★ W1, `10 Sneaky Sips`, `Monkey Proof` 100%, `Daily Streak of 7`, `Triple Balance Master` > 80%, plus 14 additional mode/craft milestones), HUD unlock snackbars, and an Achievements gallery screen reachable from Home (`lib/ui/hello_glass_screen.dart`).
+- Added comprehensive replay/boss test suite `test/game/replay_modes_and_bosses_test.dart` (`116/116` tests passing, zero analyzer issues).
+
 ## [0.9.0] - 2026-12-08
 ### Added
 - Built the complete game shell around gameplay (`lib/main.dart`, zero loading spinners, `< 1 s` restarts, bottom 40% one-handed control zones, minimum `48 dp` tap targets & `Semantics` in `lib/ui/theme.dart`):

@@ -172,12 +172,13 @@ class GlassPainter {
     canvas.drawOval(shadowRect, shadowPaint);
   }
 
-  /// Pass 1: Draws tray base, mug handle back, and vessel back wall.
+  /// Pass 1: Draws tray base (when [paintTray] is true), mug handle back, and vessel back wall.
   void paintBackWall(
     Canvas canvas,
     GlassGeometry geometry, {
     bool isCaution = false,
     TraySpec tray = TraySpec.standard,
+    bool paintTray = true,
   }) {
     final spec = geometry.spec;
     final bounds = geometry.interiorBounds;
@@ -217,14 +218,27 @@ class GlassPainter {
       canvas.drawLine(Offset(-w85, y85), Offset(w85, y85), etchPaint);
     }
 
-    // Tray beneath the vessel with tray-specific styling & optional props.
+    if (paintTray) {
+      paintTrayPlatter(
+        canvas,
+        halfWidthPx: geometry.trayHalfWidthPx,
+        bottomHalfWidthPx: geometry.bottomHalfWidthPx,
+        isCaution: isCaution,
+        tray: tray,
+      );
+    }
+  }
+
+  /// Paints the tray platter centered horizontally under single or triple cups.
+  void paintTrayPlatter(
+    Canvas canvas, {
+    required double halfWidthPx,
+    double bottomHalfWidthPx = 24.0,
+    bool isCaution = false,
+    TraySpec tray = TraySpec.standard,
+  }) {
     final trayRect = RRect.fromRectAndRadius(
-      Rect.fromLTRB(
-        -geometry.trayHalfWidthPx,
-        -4.0,
-        geometry.trayHalfWidthPx,
-        10.0,
-      ),
+      Rect.fromLTRB(-halfWidthPx, -4.0, halfWidthPx, 10.0),
       const Radius.circular(7.0),
     );
     final trayFill = Paint()
@@ -240,9 +254,7 @@ class GlassPainter {
       final gripPaint = Paint()
         ..color = Color(tray.accentArgb)
         ..style = PaintingStyle.fill;
-      for (var gx = -geometry.trayHalfWidthPx + 12.0;
-          gx <= geometry.trayHalfWidthPx - 12.0;
-          gx += 12.0) {
+      for (var gx = -halfWidthPx + 12.0; gx <= halfWidthPx - 12.0; gx += 12.0) {
         canvas.drawCircle(Offset(gx, 3.0), 1.9, gripPaint);
       }
     }
@@ -253,8 +265,8 @@ class GlassPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0;
       canvas.drawLine(
-        Offset(-geometry.trayHalfWidthPx + 6.0, -1.0),
-        Offset(geometry.trayHalfWidthPx - 6.0, -1.0),
+        Offset(-halfWidthPx + 6.0, -1.0),
+        Offset(halfWidthPx - 6.0, -1.0),
         brassTrim,
       );
     }
@@ -264,14 +276,8 @@ class GlassPainter {
     if (tray.hasDuckProp) {
       _paintRubberDuckProp(
         canvas,
-        Offset(
-          math.max(
-            geometry.bottomHalfWidthPx + 13.0,
-            geometry.trayHalfWidthPx - 11.0,
-          ),
-          -4.0,
-        ),
-        scale: (geometry.trayHalfWidthPx / 64.0).clamp(0.75, 1.15),
+        Offset(math.max(bottomHalfWidthPx + 13.0, halfWidthPx - 11.0), -4.0),
+        scale: (halfWidthPx / 64.0).clamp(0.75, 1.15),
       );
     }
   }
