@@ -23,6 +23,12 @@ enum ParticleKind {
 
   /// Fluffy foam blob tossed off the rim during foam-over.
   foamBlob,
+
+  /// Suspended drifting fruit pulp fleck clipped inside Mango Juice.
+  pulpSpeck,
+
+  /// Bioluminescent sparkle diamond clipped/glowing for Glowing Potion.
+  sparkle,
 }
 
 /// Pre-allocated mutable particle slot inside [ParticleSystem].
@@ -74,6 +80,8 @@ class ParticleSystem {
   double _steamAccumulator = 0.0;
   double _bubbleAccumulator = 0.0;
   double _dripAccumulator = 0.0;
+  double _pulpAccumulator = 0.0;
+  double _sparkleAccumulator = 0.0;
 
   /// Active quality tier governing particle cap and decorative spawn rates.
   QualityTier get qualityTier => _tier;
@@ -103,6 +111,8 @@ class ParticleSystem {
     _steamAccumulator = 0.0;
     _bubbleAccumulator = 0.0;
     _dripAccumulator = 0.0;
+    _pulpAccumulator = 0.0;
+    _sparkleAccumulator = 0.0;
   }
 
   /// Spawns spill droplets/foam blobs from [sim] and advances all particles.
@@ -243,6 +253,55 @@ class ParticleSystem {
           }
         }
       }
+
+      if (spec.hasPulp && sim.remainingFraction > 0.08) {
+        _pulpAccumulator += dt * (8.5 + sim.sloshEnergy * 6.0) * rateScale;
+        while (_pulpAccumulator >= 1.0) {
+          _pulpAccumulator -= 1.0;
+          final uX = 0.10 + _rng.nextDouble() * 0.80;
+          final col = (uX * sim.columns).floor().clamp(0, sim.columns - 1);
+          final hFrac = (sim.heights[col] / sim.rimHeightMeters).clamp(0.0, 1.0);
+          if (hFrac > 0.08) {
+            _spawn(
+              kind: ParticleKind.pulpSpeck,
+              x: uX,
+              y: (0.08 + _rng.nextDouble() * 0.78) * hFrac,
+              vx: (_rng.nextDouble() - 0.5) * 0.22,
+              vy: (_rng.nextDouble() - 0.5) * 0.14,
+              radius: 1.8 + _rng.nextDouble() * 1.8,
+              maxAge: 1.8,
+              bounces: 0,
+              colorArgb: 0xFFFF7A00,
+              prioritize: false,
+            );
+          }
+        }
+      }
+
+      if (spec.glowIntensity > 0.05 && sim.remainingFraction > 0.08) {
+        _sparkleAccumulator +=
+            dt * (12.0 * spec.glowIntensity + sim.sloshEnergy * 8.0) * rateScale;
+        while (_sparkleAccumulator >= 1.0) {
+          _sparkleAccumulator -= 1.0;
+          final uX = 0.12 + _rng.nextDouble() * 0.76;
+          final col = (uX * sim.columns).floor().clamp(0, sim.columns - 1);
+          final hFrac = (sim.heights[col] / sim.rimHeightMeters).clamp(0.0, 1.0);
+          if (hFrac > 0.08) {
+            _spawn(
+              kind: ParticleKind.sparkle,
+              x: uX,
+              y: _rng.nextDouble() * hFrac * 0.88,
+              vx: (_rng.nextDouble() - 0.5) * 0.10,
+              vy: 0.24 + _rng.nextDouble() * 0.26,
+              radius: 2.2 + _rng.nextDouble() * 2.2,
+              maxAge: 0.95,
+              bounces: 0,
+              colorArgb: 0xFFE5FFFF,
+              prioritize: false,
+            );
+          }
+        }
+      }
     }
 
     // 4. Advance all active particles in-place.
@@ -316,6 +375,31 @@ class ParticleSystem {
             continue;
           }
           break;
+
+        case ParticleKind.pulpSpeck:
+          final colIdx = (p.x * sim.columns).floor().clamp(0, sim.columns - 1);
+          final sloshPush = sim.velocities[colIdx] * 0.85;
+          p.x = (p.x + (p.vx + sloshPush) * dt).clamp(0.06, 0.94);
+          p.y = (p.y + (p.vy + math.sin(p.age * 3.8 + p.phase) * 0.08) * dt)
+              .clamp(0.04, 0.92);
+          final surfaceNorm = (sim.heights[colIdx] / sim.rimHeightMeters) * 0.92;
+          if (p.y > surfaceNorm) {
+            p.y = surfaceNorm;
+            p.vy = -p.vy.abs() * 0.5;
+          }
+          break;
+
+        case ParticleKind.sparkle:
+          p.x = (p.x + (p.vx + math.cos(p.age * 6.0 + p.phase) * 0.05) * dt)
+              .clamp(0.06, 0.94);
+          p.y += p.vy * dt;
+          final colIdx = (p.x * sim.columns).floor().clamp(0, sim.columns - 1);
+          final surfaceNorm = sim.heights[colIdx] / sim.rimHeightMeters;
+          if (p.y >= surfaceNorm + 0.02) {
+            p.active = false;
+            continue;
+          }
+          break;
       }
 
       if (p.active) {
@@ -338,7 +422,12 @@ class ParticleSystem {
 
     for (var i = 0; i < _pool.length; i++) {
       final p = _pool[i];
-      if (!p.active || p.kind != ParticleKind.fizzBubble) {
+      if (!p.active) {
+        continue;
+      }
+      if (p.kind != ParticleKind.fizzBubble &&
+          p.kind != ParticleKind.pulpSpeck &&
+          p.kind != ParticleKind.sparkle) {
         continue;
       }
       final yNorm = p.y.clamp(0.0, 1.0);
@@ -347,10 +436,33 @@ class ParticleSystem {
       final cy = interiorBounds.bottom - yNorm * interiorBounds.height;
       final alpha = (0.35 + 0.50 * p.lifeRatio).clamp(0.0, 0.85);
 
-      bubbleFill.color = Color(p.colorArgb).withValues(alpha: alpha);
-      bubbleStroke.color = AppColors.cardWhite.withValues(alpha: alpha);
-      canvas.drawCircle(Offset(cx, cy), p.radius, bubbleFill);
-      canvas.drawCircle(Offset(cx, cy), p.radius, bubbleStroke);
+      if (p.kind == ParticleKind.pulpSpeck) {
+        bubbleFill.color = Color(p.colorArgb).withValues(alpha: alpha * 0.90);
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(cx, cy),
+            width: p.radius * 2.1,
+            height: p.radius * 1.05,
+          ),
+          bubbleFill,
+        );
+      } else if (p.kind == ParticleKind.sparkle) {
+        final twinkle = (0.45 + 0.55 * math.sin(p.age * 16.0 + p.phase)).clamp(
+          0.0,
+          1.0,
+        );
+        final r = p.radius * (0.6 + 0.65 * twinkle);
+        bubbleFill.color = Color(p.colorArgb).withValues(alpha: alpha * twinkle);
+        canvas.drawCircle(Offset(cx, cy), r * 0.55, bubbleFill);
+        bubbleStroke.color = const Color(0xFF52F7E2).withValues(alpha: alpha * twinkle);
+        canvas.drawLine(Offset(cx - r, cy), Offset(cx + r, cy), bubbleStroke);
+        canvas.drawLine(Offset(cx, cy - r), Offset(cx, cy + r), bubbleStroke);
+      } else {
+        bubbleFill.color = Color(p.colorArgb).withValues(alpha: alpha);
+        bubbleStroke.color = AppColors.cardWhite.withValues(alpha: alpha);
+        canvas.drawCircle(Offset(cx, cy), p.radius, bubbleFill);
+        canvas.drawCircle(Offset(cx, cy), p.radius, bubbleStroke);
+      }
     }
   }
 
@@ -363,7 +475,10 @@ class ParticleSystem {
 
     for (var i = 0; i < _pool.length; i++) {
       final p = _pool[i];
-      if (!p.active || p.kind == ParticleKind.fizzBubble) {
+      if (!p.active ||
+          p.kind == ParticleKind.fizzBubble ||
+          p.kind == ParticleKind.pulpSpeck ||
+          p.kind == ParticleKind.sparkle) {
         continue;
       }
       final life = p.lifeRatio;
@@ -405,6 +520,8 @@ class ParticleSystem {
           break;
 
         case ParticleKind.fizzBubble:
+        case ParticleKind.pulpSpeck:
+        case ParticleKind.sparkle:
           break;
       }
     }

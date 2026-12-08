@@ -1,0 +1,22 @@
+{
+  "id": "w3_l02",
+  "title": "Soda Toast Tower",
+  "subtitle": "Fizzy Soda in a Tall Glass — watch vertical bass thumps!",
+  "world": "harambee_wedding",
+  "drink": "soda",
+  "cup": "tall_glass",
+  "specialOrder": "soda",
+  "allowDrinkChoice": true,
+  "fill": 0.84,
+  "lengthMeters": 50,
+  "baseSpeed": 1.05,
+  "starThresholds": [0.60, 0.78, 0.92],
+  "customer": "hungry_kid",
+  "events": [
+    {"at": 8.0, "type": "speed_bump", "magnitude": 0.50},
+    {"at": 16.0, "type": "pothole", "dir": 1, "magnitude": 0.48},
+    {"at": 25.0, "type": "gust", "dir": 1, "magnitude": 0.44, "duration": 2.0},
+    {"at": 34.0, "type": "shove", "dir": -1, "magnitude": 0.46},
+    {"at": 42.0, "type": "speed_bump", "magnitude": 0.52}
+  ]
+}

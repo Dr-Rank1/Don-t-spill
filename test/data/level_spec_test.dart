@@ -6,18 +6,21 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('LevelCatalog & LevelValidator', () {
-    test('loads and validates all 12 campaign levels across World 1 and World 2', () async {
+    test('loads and validates all 18 campaign levels across Worlds 1-3', () async {
       final levels = await LevelCatalog.loadAll();
-      expect(levels.length, equals(12));
+      expect(levels.length, equals(18));
 
       final world1 = levels.where((l) => l.worldId == 'mama_chai_stall').toList();
       final world2 = levels.where((l) => l.worldId == 'matatu_ride').toList();
+      final world3 = levels.where((l) => l.worldId == 'harambee_wedding').toList();
       expect(world1.length, equals(6));
       expect(world2.length, equals(6));
+      expect(world3.length, equals(6));
 
       // Verify boss names match specification.
       expect(world1.last.title, contains("Mama Mboga's Rush Hour"));
       expect(world2.last.title, contains('Pothole Highway'));
+      expect(world3.last.title, contains('Harambee Grand Toast'));
 
       for (final level in levels) {
         final errors = LevelValidator.validate(level);

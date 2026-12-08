@@ -247,7 +247,7 @@ class LiquidPainter {
     }
 
     // Chai milk-skin highlight band along top surface.
-    if (spec.id == 'chai') {
+    if (spec.hasMilkSkin) {
       final milkSkinPaint = Paint()
         ..color = const Color(0xCCFFF2D8)
         ..style = PaintingStyle.stroke
@@ -440,6 +440,9 @@ class LiquidPainter {
       'soda' => const Color(0xEBFFF0D4),
       'chai' => const Color(0xEDFFF6E8),
       'honey_tea' => const Color(0xE8FFEEC7),
+      'milkshake' => const Color(0xF8FFF7FC),
+      'mango_juice' => const Color(0xE8FFE39C),
+      'glowing_potion' => const Color(0xE6BFFFF5),
       _ => const Color(0xDCFFFFFF),
     };
   }
@@ -450,6 +453,10 @@ class LiquidPainter {
       'chai' => const Color(0xF0FFF8EC),
       'soda' => const Color(0xE0F5B882),
       'honey_tea' => const Color(0xF0FFEFA8),
+      'mango_juice' => const Color(0xF0FFE59E),
+      'milkshake' => const Color(0xF2FFFFFF),
+      'glowing_potion' => const Color(0xF5D9FFFF),
+      'iced_drink' => const Color(0xEBFFE0AD),
       _ => const Color(0xE6FFFFFF),
     };
   }

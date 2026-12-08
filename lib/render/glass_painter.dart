@@ -6,8 +6,12 @@ import 'package:flutter/material.dart';
 import '../core/config.dart';
 import '../game/hello_glass_controller.dart';
 import '../sim/glass_shape.dart';
+import '../sim/ice_floater_sim.dart';
+import '../sim/juice_state.dart';
 import '../sim/liquid_spec.dart';
+import '../sim/tray_spec.dart';
 import '../ui/theme.dart';
+import 'drink_accents_painter.dart';
 import 'liquid_painter.dart';
 import 'particles.dart';
 
@@ -138,8 +142,12 @@ class GlassPainter {
   }) {
     final shapeSpec = GlassShapeSpec.forShape(shape);
     final unit = math.min(canvasSize.width, canvasSize.height);
-    final pxPerMeter =
+    final heightScale =
         (unit * heightOccupancy) / math.max(0.08, shapeSpec.rimHeightMeters);
+    final maxWidthMeters =
+        shapeSpec.interiorWidthMeters * math.max(1.0, shapeSpec.topWidthFactor);
+    final widthScale = (unit * 0.66) / math.max(0.06, maxWidthMeters);
+    final pxPerMeter = math.min(heightScale, widthScale);
     return GlassGeometry(
       spec: shapeSpec,
       pxPerMeter: pxPerMeter,
@@ -169,6 +177,7 @@ class GlassPainter {
     Canvas canvas,
     GlassGeometry geometry, {
     bool isCaution = false,
+    TraySpec tray = TraySpec.standard,
   }) {
     final spec = geometry.spec;
     final bounds = geometry.interiorBounds;
@@ -180,6 +189,7 @@ class GlassPainter {
     // Outer glass/ceramic wall thickness silhouette.
     final wallColor = switch (spec.shape) {
       GlassShape.mug => const Color(0xFFF6ECDC),
+      GlassShape.wideBowl => const Color(0xFFF3E4CE),
       GlassShape.paperCup => const Color(0xFFF8F1E3),
       GlassShape.tumbler || GlassShape.tallGlass => const Color(0xFFEAF7FA),
     };
@@ -207,7 +217,7 @@ class GlassPainter {
       canvas.drawLine(Offset(-w85, y85), Offset(w85, y85), etchPaint);
     }
 
-    // Tray beneath the vessel.
+    // Tray beneath the vessel with tray-specific styling & optional props.
     final trayRect = RRect.fromRectAndRadius(
       Rect.fromLTRB(
         -geometry.trayHalfWidthPx,
@@ -218,14 +228,52 @@ class GlassPainter {
       const Radius.circular(7.0),
     );
     final trayFill = Paint()
-      ..color = isCaution ? AppColors.coralAlert : AppColors.coastalTeal
+      ..color = isCaution ? AppColors.coralAlert : Color(tray.colorArgb)
       ..style = PaintingStyle.fill;
     final trayStroke = Paint()
       ..color = AppColors.ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3.5;
     canvas.drawRRect(trayRect, trayFill);
+
+    if (tray.hasGripPattern && !isCaution) {
+      final gripPaint = Paint()
+        ..color = Color(tray.accentArgb)
+        ..style = PaintingStyle.fill;
+      for (var gx = -geometry.trayHalfWidthPx + 12.0;
+          gx <= geometry.trayHalfWidthPx - 12.0;
+          gx += 12.0) {
+        canvas.drawCircle(Offset(gx, 3.0), 1.9, gripPaint);
+      }
+    }
+
+    if (tray.hasOrnateRim && !isCaution) {
+      final brassTrim = Paint()
+        ..color = Color(tray.accentArgb)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0;
+      canvas.drawLine(
+        Offset(-geometry.trayHalfWidthPx + 6.0, -1.0),
+        Offset(geometry.trayHalfWidthPx - 6.0, -1.0),
+        brassTrim,
+      );
+    }
+
     canvas.drawRRect(trayRect, trayStroke);
+
+    if (tray.hasDuckProp) {
+      _paintRubberDuckProp(
+        canvas,
+        Offset(
+          math.max(
+            geometry.bottomHalfWidthPx + 13.0,
+            geometry.trayHalfWidthPx - 11.0,
+          ),
+          -4.0,
+        ),
+        scale: (geometry.trayHalfWidthPx / 64.0).clamp(0.75, 1.15),
+      );
+    }
   }
 
   /// Pass 3: Draws front glass highlights, thickness, paper sleeve/rolled rim,
@@ -282,18 +330,30 @@ class GlassPainter {
         Offset(geometry.bottomHalfWidthPx * 0.74, bounds.bottom - 28.0),
         rightHighlight,
       );
-    } else if (spec.shape == GlassShape.mug) {
-      // Ceramic highlight band on left side of mug.
+    } else if (spec.shape == GlassShape.mug || spec.shape == GlassShape.wideBowl) {
+      // Ceramic highlight band on left side of mug / wide bowl.
       final mugGloss = Paint()
         ..color = AppColors.cardWhite.withValues(alpha: 0.55)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 5.5
         ..strokeCap = StrokeCap.round;
       canvas.drawLine(
-        Offset(-geometry.topHalfWidthPx * 0.72, bounds.top + 18.0),
-        Offset(-geometry.bottomHalfWidthPx * 0.72, bounds.bottom - 20.0),
+        Offset(-geometry.topHalfWidthPx * 0.72, bounds.top + 14.0),
+        Offset(-geometry.bottomHalfWidthPx * 0.72, bounds.bottom - 16.0),
         mugGloss,
       );
+      if (spec.shape == GlassShape.wideBowl) {
+        final bowlStripe = Paint()
+          ..color = AppColors.coastalTeal.withValues(alpha: 0.85)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.2
+          ..strokeCap = StrokeCap.round;
+        canvas.drawLine(
+          Offset(-geometry.topHalfWidthPx - 1.0, bounds.top + 9.0),
+          Offset(geometry.topHalfWidthPx + 1.0, bounds.top + 9.0),
+          bowlStripe,
+        );
+      }
     }
 
     // Thick soft warm-espresso outer outline.
@@ -305,8 +365,10 @@ class GlassPainter {
       ..strokeCap = StrokeCap.round;
     canvas.drawPath(geometry.outerBodyPath, outlinePaint);
 
-    // Rolled lip collar on Paper Cup, or crisp glass/ceramic rim line.
-    if (spec.hasRolledRim) {
+    // Snap-on takeaway dome lid (`Lidded Paper Cup`), rolled lip, or rim sheen.
+    if (spec.hasLid) {
+      _paintTakeawayLid(canvas, geometry, bounds, wall, outlinePaint);
+    } else if (spec.hasRolledRim) {
       final rimLip = RRect.fromRectAndRadius(
         Rect.fromLTRB(
           -geometry.topHalfWidthPx - wall - 3.5,
@@ -439,6 +501,82 @@ class GlassPainter {
         ..strokeWidth = 2.0,
     );
   }
+
+  void _paintTakeawayLid(
+    Canvas canvas,
+    GlassGeometry geometry,
+    Rect bounds,
+    double wall,
+    Paint outlinePaint,
+  ) {
+    final lidStroke = Paint()
+      ..color = AppColors.ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.0
+      ..strokeJoin = StrokeJoin.round;
+
+    final collar = RRect.fromRectAndRadius(
+      Rect.fromLTRB(
+        -geometry.topHalfWidthPx - wall - 4.0,
+        bounds.top - 6.0,
+        geometry.topHalfWidthPx + wall + 4.0,
+        bounds.top + 4.0,
+      ),
+      const Radius.circular(4.5),
+    );
+    final dome = RRect.fromRectAndCorners(
+      Rect.fromLTRB(
+        -geometry.topHalfWidthPx - 1.0,
+        bounds.top - 15.0,
+        geometry.topHalfWidthPx + 1.0,
+        bounds.top - 4.0,
+      ),
+      topLeft: const Radius.circular(7.0),
+      topRight: const Radius.circular(7.0),
+    );
+    canvas.drawRRect(dome, Paint()..color = const Color(0xFFFDF8EE));
+    canvas.drawRRect(dome, lidStroke);
+    canvas.drawRRect(collar, Paint()..color = Colors.white);
+    canvas.drawRRect(collar, lidStroke);
+
+    // Small raised sip spout on right side of lid.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(geometry.topHalfWidthPx * 0.42, bounds.top - 18.0, 9.0, 4.0),
+        const Radius.circular(2.0),
+      ),
+      Paint()..color = AppColors.ink,
+    );
+  }
+
+  void _paintRubberDuckProp(Canvas canvas, Offset baseCenter, {required double scale}) {
+    canvas.save();
+    canvas.translate(baseCenter.dx, baseCenter.dy);
+    canvas.scale(scale);
+
+    final yellow = Paint()..color = const Color(0xFFFFD83B);
+    final orange = Paint()..color = AppColors.coralAlert;
+    final stroke = Paint()
+      ..color = AppColors.ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0;
+
+    // Plump oval duck body perched on tray rim.
+    final body = Rect.fromCenter(center: const Offset(0.0, -5.5), width: 15.0, height: 11.0);
+    canvas.drawOval(body, yellow);
+    canvas.drawOval(body, stroke);
+
+    // Duck head + orange bill + bright ink eye.
+    const headCenter = Offset(3.5, -13.0);
+    canvas.drawCircle(headCenter, 5.2, yellow);
+    canvas.drawCircle(headCenter, 5.2, stroke);
+    final bill = Rect.fromCenter(center: const Offset(9.0, -12.5), width: 5.5, height: 3.0);
+    canvas.drawOval(bill, orange);
+    canvas.drawOval(bill, stroke);
+    canvas.drawCircle(const Offset(5.0, -14.0), 1.2, Paint()..color = AppColors.ink);
+
+    canvas.restore();
+  }
 }
 
 /// Complete scene CustomPainter combining [GlassPainter], [LiquidPainter],
@@ -458,6 +596,13 @@ class DrinkScenePainter extends CustomPainter {
     required this.timeSeconds,
     required this.qualityTier,
     required this.liquidPainter,
+    this.tray = TraySpec.standard,
+    this.iceSim,
+    this.cherryAttached = false,
+    this.cherryXNorm = 0.5,
+    this.cherryYFrac = 0.85,
+    this.cherryAngleRad = 0.0,
+    this.trailSamples,
     this.shaderCache,
     this.particles,
     this.forceTierA = false,
@@ -476,6 +621,13 @@ class DrinkScenePainter extends CustomPainter {
   final double timeSeconds;
   final QualityTier qualityTier;
   final LiquidPainter liquidPainter;
+  final TraySpec tray;
+  final IceFloaterSim? iceSim;
+  final bool cherryAttached;
+  final double cherryXNorm;
+  final double cherryYFrac;
+  final double cherryAngleRad;
+  final List<TrayTrailSample>? trailSamples;
   final LiquidShaderCache? shaderCache;
   final ParticleSystem? particles;
   final bool forceTierA;
@@ -503,18 +655,39 @@ class DrinkScenePainter extends CustomPainter {
 
     _glassPainter.paintGroundShadow(canvas, pivot, geometry);
 
+    if (trailSamples != null) {
+      canvas.save();
+      canvas.translate(pivot.dx, pivot.dy);
+      DrinkAccentsPainter.paintTrayGhostTrail(
+        canvas: canvas,
+        samples: trailSamples!,
+        nowSeconds: timeSeconds,
+        arcRadiusPx: geometry.trayHalfWidthPx,
+      );
+      canvas.restore();
+    }
+
     canvas.save();
     canvas.translate(pivot.dx, pivot.dy);
     canvas.rotate(trayAngleRad);
+
+    // Glowing Potion soft aura behind vessel (zero saveLayer).
+    DrinkAccentsPainter.paintPotionGlow(
+      canvas: canvas,
+      interiorBounds: geometry.interiorBounds,
+      spec: spec,
+      timeSeconds: timeSeconds,
+    );
 
     // 1. Back wall + tray.
     _glassPainter.paintBackWall(
       canvas,
       geometry,
       isCaution: nearRimRatio >= 0.92,
+      tray: tray,
     );
 
-    // 2. Clipped liquid (Tier A or Tier B) + clipped fizz bubbles inside liquid.
+    // 2. Clipped liquid (Tier A or Tier B) + clipped bubbles/pulp/sparkles + 1D ice cubes.
     canvas.save();
     canvas.clipPath(geometry.interiorClipPath);
     liquidPainter.paint(
@@ -529,17 +702,37 @@ class DrinkScenePainter extends CustomPainter {
       qualityTier: qualityTier,
       shaderCache: shaderCache,
       forceTierA: forceTierA,
-      paintInteriorBubbles: particles == null
-          ? null
-          : (c) => particles!.paintInterior(
-              canvas: c,
-              interiorBounds: geometry.interiorBounds,
-              widthAtYNorm: geometry.interiorWidthAtYNorm,
-            ),
+      paintInteriorBubbles: (c) {
+        particles?.paintInterior(
+          canvas: c,
+          interiorBounds: geometry.interiorBounds,
+          widthAtYNorm: geometry.interiorWidthAtYNorm,
+        );
+        if (iceSim != null && iceSim!.cubeCount > 0) {
+          DrinkAccentsPainter.paintIceCubes(
+            canvas: c,
+            interiorBounds: geometry.interiorBounds,
+            widthMeters: geometry.spec.interiorWidthMeters,
+            rimHeightMeters: geometry.spec.rimHeightMeters,
+            iceSim: iceSim!,
+          );
+        }
+      },
     );
     canvas.restore();
 
-    // 3. Front glass highlights, thickness, rolled rim / sleeve, outline.
+    // Milkshake surface cherry drawn cleanly right on whipped cream crown.
+    DrinkAccentsPainter.paintMilkshakeCherry(
+      canvas: canvas,
+      interiorBounds: geometry.interiorBounds,
+      hasCherry: spec.hasCherry,
+      cherryAttached: cherryAttached,
+      cherryXNorm: cherryXNorm,
+      cherryYFrac: cherryYFrac,
+      cherryAngleRad: cherryAngleRad,
+    );
+
+    // 3. Front glass highlights, thickness, rolled rim / lid / sleeve, outline.
     _glassPainter.paintFrontGlass(
       canvas,
       geometry,
@@ -562,10 +755,13 @@ class DrinkScenePainter extends CustomPainter {
   bool shouldRepaint(covariant DrinkScenePainter oldDelegate) {
     return oldDelegate.shape != shape ||
         oldDelegate.spec != spec ||
+        oldDelegate.tray.id != tray.id ||
         oldDelegate.trayAngleRad != trayAngleRad ||
         oldDelegate.sloshEnergy != sloshEnergy ||
         oldDelegate.nearRimRatio != nearRimRatio ||
         oldDelegate.totalSpilled != totalSpilled ||
+        oldDelegate.cherryAttached != cherryAttached ||
+        oldDelegate.cherryXNorm != cherryXNorm ||
         oldDelegate.timeSeconds != timeSeconds ||
         oldDelegate.qualityTier != qualityTier ||
         oldDelegate.forceTierA != forceTierA;

@@ -37,23 +37,23 @@ class _BotProfile {
 
   static _BotProfile forSkill(BotSkill skill) => switch (skill) {
     BotSkill.novice => const _BotProfile(
-      kp: 0.48,
-      leadSeconds: 0.015,
-      feedforwardGain: 0.08,
-      noiseStdRad: 0.052,
+      kp: 0.35,
+      leadSeconds: 0.0,
+      feedforwardGain: 0.02,
+      noiseStdRad: 0.18,
       latencySeconds: BotConfig.humanLatencySeconds,
     ),
     BotSkill.average => const _BotProfile(
-      kp: 0.80,
-      leadSeconds: 0.055,
-      feedforwardGain: 0.42,
-      noiseStdRad: 0.024,
+      kp: 0.58,
+      leadSeconds: 0.015,
+      feedforwardGain: 0.35,
+      noiseStdRad: 0.028,
       latencySeconds: BotConfig.humanLatencySeconds,
     ),
     BotSkill.expert => const _BotProfile(
-      kp: 0.98,
-      leadSeconds: 0.09,
-      feedforwardGain: 0.88,
+      kp: 0.68,
+      leadSeconds: 0.0,
+      feedforwardGain: 0.70,
       noiseStdRad: 0.002,
       latencySeconds: BotConfig.humanLatencySeconds,
     ),
@@ -159,7 +159,8 @@ class BotPlayer {
       unseenUpcoming = remainingMag * upcomingDisturbanceAngle.sign;
     }
     final targetFeedforward = -_profile.feedforwardGain * unseenUpcoming;
-    final ffBlend = 1.0 - math.exp(-dt / 0.10);
+    final ffTau = targetFeedforward == 0.0 ? 0.10 : 0.24;
+    final ffBlend = 1.0 - math.exp(-dt / ffTau);
     _filteredFeedforward += (targetFeedforward - _filteredFeedforward) * ffBlend;
 
     final command = (delayedReactive + _filteredFeedforward + _filteredNoise)

@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import '../core/config.dart';
 import 'liquid_sim.dart';
+import 'tray_spec.dart';
 
 /// Neutral phone orientation offsets recorded during 3-second calibration.
 class CalibrationData {
@@ -332,22 +333,25 @@ class HandModel {
   void applyImpulse(
     double torque, {
     AssistSettings assist = const AssistSettings(),
+    TraySpec tray = TraySpec.standard,
   }) {
     if (!torque.isFinite) {
       return;
     }
-    _disturbanceVel += torque * assist.disturbanceGain;
+    _disturbanceVel += torque * assist.disturbanceGain * tray.disturbanceGainMultiplier;
   }
 
   /// Applies a lateral horizontal force (m/s^2) and couples wrist torque.
   void applyForce(
     double lateral, {
     AssistSettings assist = const AssistSettings(),
+    TraySpec tray = TraySpec.standard,
   }) {
     if (!lateral.isFinite) {
       return;
     }
-    final gained = lateral * assist.disturbanceGain;
+    final gained =
+        lateral * assist.disturbanceGain * tray.disturbanceGainMultiplier;
     _lateralForceAccelX += gained;
     _disturbanceVel += gained * HandConfig.lateralForceToTorque;
   }
@@ -356,11 +360,13 @@ class HandModel {
   void applyVerticalJolt(
     double verticalAccel, {
     AssistSettings assist = const AssistSettings(),
+    TraySpec tray = TraySpec.standard,
   }) {
     if (!verticalAccel.isFinite) {
       return;
     }
-    _verticalImpulseAccelY += verticalAccel * assist.disturbanceGain;
+    _verticalImpulseAccelY +=
+        verticalAccel * assist.disturbanceGain * tray.disturbanceGainMultiplier;
   }
 
   /// Sets continuous external wind torque applied to the disturbance oscillator.
@@ -429,6 +435,8 @@ class HandModel {
     bool isDebugSource = true,
     CalibrationData calibration = CalibrationData.identity,
     AssistSettings assist = const AssistSettings(),
+    TraySpec tray = TraySpec.standard,
+    double armLengthEffect = 1.0,
     bool bypassDeadZoneAndAssist = false,
     bool emergencySipHeld = false,
     LiquidSim? liquidSim,
@@ -464,11 +472,15 @@ class HandModel {
       (dt / HandConfig.maxSubstepDtSeconds).ceil().clamp(1, 32),
     );
     final dtSub = dt / substeps;
-    final wn2 = springNaturalFreq * springNaturalFreq;
-    final damp2ZetaWn = 2.0 * springDampingRatio * springNaturalFreq;
-    final wd2 = disturbanceFreq * disturbanceFreq;
-    final damp2ZetaWd = 2.0 * disturbanceDampingRatio * disturbanceFreq;
-    final distGain = assist.disturbanceGain;
+    final effectiveWn =
+        springNaturalFreq / math.sqrt(math.max(0.5, tray.inertiaMultiplier));
+    final wn2 = effectiveWn * effectiveWn;
+    final damp2ZetaWn = 2.0 * springDampingRatio * effectiveWn;
+    final effectiveWd =
+        disturbanceFreq / math.sqrt(math.max(0.5, tray.inertiaMultiplier));
+    final wd2 = effectiveWd * effectiveWd;
+    final damp2ZetaWd = 2.0 * disturbanceDampingRatio * effectiveWd;
+    final distGain = assist.disturbanceGain * tray.disturbanceGainMultiplier;
     final autoGain = bypassDeadZoneAndAssist ? 0.0 : assist.autoLevelGain;
 
     for (var s = 0; s < substeps; s++) {
@@ -519,10 +531,11 @@ class HandModel {
 
     final totalAngularAccel = _playerAccel + _disturbanceAccel;
     final armSign = assist.leftHandMirror ? -1.0 : 1.0;
+    final effectiveArmLength = armLengthMeters * armLengthEffect.clamp(0.5, 2.0);
 
     _glassAccelX =
         totalAngularAccel *
-            armLengthMeters *
+            effectiveArmLength *
             HandConfig.simAccelScale *
             armSign +
         _paceAccelX +

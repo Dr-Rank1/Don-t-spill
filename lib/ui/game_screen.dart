@@ -4,21 +4,31 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../audio/audio_service.dart';
+import '../audio/haptics_service.dart';
 import '../core/config.dart';
+import '../data/game_catalog.dart';
 import '../data/level_spec.dart';
 import '../data/world_spec.dart';
-import '../render/customer_painter.dart';
-import '../render/hazard_painter.dart';
-import '../render/stage_painter.dart';
-import '../sim/character_state.dart';
 import '../game/level_generator.dart';
 import '../game/level_runner.dart';
+import '../game/player_progress.dart';
 import '../game/player_settings.dart';
 import '../game/scoring.dart';
+import '../render/customer_painter.dart';
+import '../render/hazard_painter.dart';
+import '../render/juice_overlay_painter.dart';
+import '../render/stage_painter.dart';
+import '../sim/character_state.dart';
+import '../sim/perk_spec.dart';
+import '../sim/tray_spec.dart';
 import '../ui/theme.dart';
 
-/// Playable campaign (Levels 1–12), Endless, and Daily challenge screen wired
-/// to keyboard & tilt controls, hazard telegraphs, instant restarts, and scoring.
+/// Playable campaign (Levels 1–18 across Worlds 1–3), Endless, and Daily challenge
+/// screen featuring the Pre-Level Order/Loadout & Shop card, Special Orders (+20% tips),
+/// one-use Perks, Audio/Haptics feedback, Juice (hit-stop, 0.3x final drop slow-mo,
+/// trauma shake, red vignette, floating captions, confetti, 1.5s ghost trail),
+/// and springy scoring animations.
 class GameScreen extends StatefulWidget {
   /// Creates the playable game screen.
   const GameScreen({
@@ -44,8 +54,10 @@ class _GameScreenState extends State<GameScreen> {
   int _selectedIndex = 0;
   int _winStreak = 0;
   bool _isLoading = true;
+  bool _showLoadoutCard = false;
   String? _loadError;
   LevelRunner? _runner;
+  String? _lastCreditedRunKey;
 
   @override
   void initState() {
@@ -82,8 +94,22 @@ class _GameScreenState extends State<GameScreen> {
 
   void _startLevelSpec(LevelSpec spec) {
     final settings = context.read<PlayerSettings>();
+    final progress = context.read<PlayerProgress?>();
+    final audio = context.read<AudioService?>();
+    final haptics = context.read<HapticsService?>();
+
     final world = _worldsById[spec.worldId] ?? _worldsById.values.first;
     final runner = _runner;
+
+    final drinkOverride =
+        (spec.allowDrinkChoice && progress?.selectedDrinkOverrideId != null)
+        ? progress!.catalog.drinkById(progress.selectedDrinkOverrideId!)
+        : null;
+    final cupOverride = progress?.selectedCupOverride;
+    final tray = progress?.selectedTray ?? TraySpec.standard;
+    final perk = progress?.selectedPerk ?? PerkType.none;
+
+    _lastCreditedRunKey = null;
 
     if (runner == null) {
       final created =
@@ -93,6 +119,12 @@ class _GameScreenState extends State<GameScreen> {
             world: world,
             initialCalibration: settings.calibration,
             initialAssist: settings.assist,
+            drinkOverride: drinkOverride,
+            cupOverride: cupOverride,
+            tray: tray,
+            perk: perk,
+            audioService: audio,
+            hapticsService: haptics,
             winStreak: _winStreak,
           );
       setState(() {
@@ -100,22 +132,62 @@ class _GameScreenState extends State<GameScreen> {
       });
       unawaited(created.start());
     } else {
-      runner.loadLevel(spec, world, winStreak: _winStreak);
+      runner.loadLevel(
+        spec,
+        world,
+        drinkOverride: drinkOverride,
+        cupOverride: cupOverride,
+        tray: tray,
+        perk: perk,
+        winStreak: _winStreak,
+      );
     }
+  }
+
+  void _applyLoadoutFromProgress() {
+    final runner = _runner;
+    final progress = context.read<PlayerProgress?>();
+    if (runner == null || progress == null) {
+      setState(() {
+        _showLoadoutCard = false;
+      });
+      return;
+    }
+    final drinkOverride =
+        (runner.level.allowDrinkChoice &&
+            progress.selectedDrinkOverrideId != null)
+        ? progress.catalog.drinkById(progress.selectedDrinkOverrideId!)
+        : null;
+    runner.configureLoadout(
+      drinkOverride: drinkOverride,
+      cupOverride: progress.selectedCupOverride,
+      tray: progress.selectedTray,
+      perk: progress.selectedPerk,
+    );
+    _lastCreditedRunKey = null;
+    context.read<AudioService?>()?.playUiWhoosh();
+    setState(() {
+      _showLoadoutCard = false;
+    });
   }
 
   void _selectCampaignLevel(int index) {
     if (index < 0 || index >= _levels.length) {
       return;
     }
+    context.read<AudioService?>()?.playUiPop();
     setState(() {
       _selectedIndex = index;
+      _showLoadoutCard = false;
     });
     _startLevelSpec(_levels[index]);
   }
 
   void _startEndless() {
-    final worldId = _levels.isEmpty ? 'mama_chai_stall' : _levels[_selectedIndex].worldId;
+    context.read<AudioService?>()?.playUiPop();
+    final worldId = _levels.isEmpty
+        ? 'mama_chai_stall'
+        : _levels[_selectedIndex].worldId;
     final gen = LevelGenerator(
       world: worldId,
       difficulty: (0.25 + _winStreak * 0.12).clamp(0.25, 1.0),
@@ -125,6 +197,7 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void _startDaily() {
+    context.read<AudioService?>()?.playUiPop();
     final today = DateTime.now();
     final gen = LevelGenerator(
       world: 'matatu_ride',
@@ -147,6 +220,26 @@ class _GameScreenState extends State<GameScreen> {
     }
   }
 
+  void _creditScoreIfNeeded(LevelScore? score) {
+    if (score == null) {
+      return;
+    }
+    final progress = context.read<PlayerProgress?>();
+    if (progress == null) {
+      return;
+    }
+    final runKey = '${score.levelId}_${score.elapsedSeconds.toStringAsFixed(3)}';
+    if (_lastCreditedRunKey == runKey) {
+      return;
+    }
+    _lastCreditedRunKey = runKey;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        progress.recordRunResult(score);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _runner?.dispose();
@@ -157,6 +250,7 @@ class _GameScreenState extends State<GameScreen> {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<PlayerSettings>();
+    final progress = context.watch<PlayerProgress?>();
     final runner = _runner;
     if (runner != null) {
       runner.updatePlayerSettings(
@@ -205,6 +299,7 @@ class _GameScreenState extends State<GameScreen> {
                 child: AnimatedBuilder(
                   animation: runner,
                   builder: (context, _) {
+                    _creditScoreIfNeeded(runner.finalScore);
                     return Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpacing.md,
@@ -213,7 +308,17 @@ class _GameScreenState extends State<GameScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
-                          _TopGameHeader(runner: runner),
+                          _TopGameHeader(
+                            runner: runner,
+                            progress: progress,
+                            showLoadoutCard: _showLoadoutCard,
+                            onToggleLoadout: () {
+                              context.read<AudioService?>()?.playUiPop();
+                              setState(() {
+                                _showLoadoutCard = !_showLoadoutCard;
+                              });
+                            },
+                          ),
                           const SizedBox(height: AppSpacing.xs),
                           _LevelSelectorStrip(
                             levels: _levels,
@@ -224,13 +329,30 @@ class _GameScreenState extends State<GameScreen> {
                           ),
                           const SizedBox(height: AppSpacing.xs),
                           Expanded(
-                            child: _PlayStageArea(
-                              runner: runner,
-                              onNextLevel: _advanceNextLevel,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: <Widget>[
+                                _PlayStageArea(
+                                  runner: runner,
+                                  onNextLevel: _advanceNextLevel,
+                                ),
+                                if (_showLoadoutCard && progress != null)
+                                  _PreLevelLoadoutCard(
+                                    level: runner.level,
+                                    progress: progress,
+                                    onClose: () => setState(() {
+                                      _showLoadoutCard = false;
+                                    }),
+                                    onApplyStart: _applyLoadoutFromProgress,
+                                  ),
+                              ],
                             ),
                           ),
                           const SizedBox(height: AppSpacing.xs),
-                          _BottomPlayHud(runner: runner),
+                          _BottomPlayHud(
+                            runner: runner,
+                            leftHandMirror: settings.assist.leftHandMirror,
+                          ),
                         ],
                       ),
                     );
@@ -246,12 +368,25 @@ class _GameScreenState extends State<GameScreen> {
 }
 
 class _TopGameHeader extends StatelessWidget {
-  const _TopGameHeader({required this.runner});
+  const _TopGameHeader({
+    required this.runner,
+    required this.progress,
+    required this.showLoadoutCard,
+    required this.onToggleLoadout,
+  });
 
   final LevelRunner runner;
+  final PlayerProgress? progress;
+  final bool showLoadoutCard;
+  final VoidCallback onToggleLoadout;
 
   @override
   Widget build(BuildContext context) {
+    final specialId = runner.level.specialOrderDrinkId;
+    final specialLabel = specialId != null
+        ? ' • ★ ${runner.specialOrderMatched ? '+20%' : 'Order: ${runner.level.specialOrderDrink!.name}'}'
+        : '';
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -277,13 +412,27 @@ class _TopGameHeader extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    '${runner.world.name} • ${runner.level.drink.name}',
+                    '${runner.world.name} • ${runner.activeDrink.name} • ${runner.activeCupSpec.name}$specialLabel',
                     style: AppTypography.label,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
+            if (progress != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.warmSand,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                  border: Border.all(color: AppColors.ink, width: 1.8),
+                ),
+                child: Text(
+                  '${progress!.tipsBalance}¢ • ${progress!.totalStars}★',
+                  key: const Key('game_wallet_badge'),
+                  style: AppTypography.label.copyWith(fontSize: 11),
+                ),
+              ),
           ],
         ),
         const SizedBox(height: 4),
@@ -292,6 +441,16 @@ class _TopGameHeader extends StatelessWidget {
           spacing: AppSpacing.xs,
           runSpacing: 4,
           children: <Widget>[
+            PressableButton(
+              key: const Key('game_loadout_button'),
+              label: showLoadoutCard ? 'Hide Gear' : 'Order & Gear',
+              icon: Icons.local_cafe_rounded,
+              variant: showLoadoutCard
+                  ? PressableButtonVariant.primary
+                  : PressableButtonVariant.secondary,
+              compact: true,
+              onPressed: onToggleLoadout,
+            ),
             PressableButton(
               key: const Key('game_bot_button'),
               label: runner.isBotEnabled ? 'Bot' : 'Manual',
@@ -400,8 +559,8 @@ class _PlayStageArea extends StatelessWidget {
       trayAngleRad: runner.renderTrayAngleRad,
       expression: runner.waiterExpression,
       skin: WaiterOutfitSkin.classicChai,
-      glassShape: runner.level.cup,
-      liquidSpec: runner.level.drink,
+      glassShape: runner.activeCup,
+      liquidSpec: runner.activeDrink,
       heights: runner.renderHeights,
       foam: runner.renderFoam,
       sloshEnergy: runner.sim.sloshEnergy,
@@ -413,6 +572,14 @@ class _PlayStageArea extends StatelessWidget {
       liquidPainter: runner.liquidPainter,
       shaderCache: runner.shaderCache,
       particles: runner.particles,
+      tray: runner.activeTray,
+      iceSim: runner.sim.iceSim,
+      cherryAttached: runner.sim.cherryAttached,
+      cherryXNorm: runner.sim.cherryXNorm,
+      cherryYFrac: runner.sim.cherryYFrac,
+      cherryAngleRad: runner.sim.cherryAngleRad,
+      trailSamples: runner.juice.trailSamples,
+      trailNowSeconds: runner.juice.timeSeconds,
       customerArchetype: runner.level.customer,
       customerReaction: runner.customerReaction,
       characterScreenOffsetX: 0.0,
@@ -420,6 +587,7 @@ class _PlayStageArea extends StatelessWidget {
     );
 
     final score = runner.finalScore;
+    final juice = runner.juice;
 
     return Container(
       decoration: BoxDecoration(
@@ -431,19 +599,33 @@ class _PlayStageArea extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          StageViewport(
-            world: world,
-            cameraWorldX: runner.cameraState.worldX,
-            cameraZoom: runner.cameraState.zoom,
-            qualityTier: runner.qualityTier,
-            ambientSystem: runner.ambientSystem,
-            timeSeconds: runner.timeSeconds,
-            foregroundPainter: foregroundPainter,
+          Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..translateByDouble(juice.shakeOffsetX, juice.shakeOffsetY, 0.0, 1.0)
+              ..rotateZ(juice.shakeAngleRad),
+            child: StageViewport(
+              world: world,
+              cameraWorldX: runner.cameraState.worldX,
+              cameraZoom: runner.effectiveCameraZoom,
+              qualityTier: runner.qualityTier,
+              ambientSystem: runner.ambientSystem,
+              timeSeconds: runner.timeSeconds,
+              foregroundPainter: foregroundPainter,
+            ),
           ),
           CustomPaint(
             painter: HazardTelegraphPainter(
               telegraphs: runner.visibleTelegraphs,
               timeSeconds: runner.timeSeconds,
+            ),
+          ),
+          IgnorePointer(
+            child: CustomPaint(
+              painter: JuiceOverlayPainter(
+                vignetteAlpha: juice.vignetteAlpha,
+                captions: juice.captions,
+              ),
             ),
           ),
           // Top course progress & liquid remaining strip.
@@ -467,7 +649,8 @@ class _PlayStageArea extends StatelessWidget {
                         border: Border.all(color: AppColors.ink, width: 1.8),
                       ),
                       child: Text(
-                        '${(runner.sim.remainingFraction * 100).round()}% Left',
+                        '${(runner.sim.effectiveRemainingFraction * 100).round()}% Left'
+                        '${runner.activeDrink.hasCherry && !runner.sim.cherryAttached ? ' (No Cherry!)' : ''}',
                         key: const Key('game_fill_pct'),
                         style: AppTypography.label.copyWith(color: AppColors.ink),
                       ),
@@ -534,7 +717,242 @@ class _PlayStageArea extends StatelessWidget {
   }
 }
 
-class _ScoringResultOverlay extends StatelessWidget {
+class _PreLevelLoadoutCard extends StatelessWidget {
+  const _PreLevelLoadoutCard({
+    required this.level,
+    required this.progress,
+    required this.onClose,
+    required this.onApplyStart,
+  });
+
+  final LevelSpec level;
+  final PlayerProgress progress;
+  final VoidCallback onClose;
+  final VoidCallback onApplyStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final special = level.specialOrderDrink;
+    return ColoredBox(
+      color: AppColors.ink.withValues(alpha: 0.65),
+      child: Center(
+        child: Container(
+          key: const Key('prelevel_loadout_card'),
+          margin: const EdgeInsets.all(AppSpacing.md),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: AppColors.cardWhite,
+            borderRadius: BorderRadius.circular(AppRadii.card),
+            border: Border.all(color: AppColors.ink, width: 3.0),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    const Expanded(
+                      child: Text(
+                        'Order & Loadout',
+                        style: AppTypography.cardTitle,
+                      ),
+                    ),
+                    PressableButton(
+                      key: const Key('prelevel_dev_unlock_button'),
+                      label: progress.devUnlockAll ? 'Dev: All ON' : 'Dev Unlock All',
+                      variant: progress.devUnlockAll
+                          ? PressableButtonVariant.primary
+                          : PressableButtonVariant.neutral,
+                      compact: true,
+                      onPressed: () => progress.devUnlockAll = !progress.devUnlockAll,
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      onPressed: onClose,
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                if (special != null) ...<Widget>[
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.xs + 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.warmSand,
+                      borderRadius: BorderRadius.circular(AppRadii.chip),
+                      border: Border.all(color: AppColors.ink, width: 1.6),
+                    ),
+                    child: Text(
+                      'Special Order: Customer requests ${special.name} for +20% tips!',
+                      style: AppTypography.label.copyWith(color: AppColors.ink),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
+                Text(
+                  level.allowDrinkChoice
+                      ? 'DRINK (Unlocked: ${progress.unlockedDrinks.length}/${progress.catalog.drinks.length})'
+                      : 'DRINK (Locked to ${level.drink.name})',
+                  style: AppTypography.label,
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: <Widget>[
+                    for (final d in progress.catalog.drinks)
+                      _ShopChoiceChip(
+                        key: Key('loadout_drink_${d.id}'),
+                        label: d.name,
+                        selected:
+                            (progress.selectedDrinkOverrideId ?? level.drink.id) ==
+                            d.id,
+                        unlocked:
+                            level.allowDrinkChoice &&
+                            progress.isUnlocked(ShopCategory.drink, d.id),
+                        shopItem: progress.catalog.shopItemFor(
+                          ShopCategory.drink,
+                          d.id,
+                        ),
+                        progress: progress,
+                        onSelect: () => progress.selectDrinkOverride(d.id),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                const Text('CUP', style: AppTypography.label),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: <Widget>[
+                    for (final c in progress.catalog.cups)
+                      _ShopChoiceChip(
+                        key: Key('loadout_cup_${c.id}'),
+                        label: c.name,
+                        selected: (progress.selectedCupOverride ?? level.cup) == c.shape,
+                        unlocked: progress.isUnlocked(ShopCategory.cup, c.id),
+                        shopItem: progress.catalog.shopItemFor(
+                          ShopCategory.cup,
+                          c.id,
+                        ),
+                        progress: progress,
+                        onSelect: () => progress.selectCupOverride(c.shape),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                const Text('TRAY', style: AppTypography.label),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: <Widget>[
+                    for (final t in progress.catalog.trays)
+                      _ShopChoiceChip(
+                        key: Key('loadout_tray_${t.id}'),
+                        label: t.name.replaceFirst(' Tray', ''),
+                        selected: progress.selectedTray.id == t.id,
+                        unlocked: progress.isUnlocked(ShopCategory.tray, t.id),
+                        shopItem: progress.catalog.shopItemFor(
+                          ShopCategory.tray,
+                          t.id,
+                        ),
+                        progress: progress,
+                        onSelect: () => progress.selectTray(t.id),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                const Text('ONE-USE PERK', style: AppTypography.label),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: <Widget>[
+                    for (final p in PerkSpec.all)
+                      _ShopChoiceChip(
+                        key: Key('loadout_perk_${p.id}'),
+                        label: p.name,
+                        selected: progress.selectedPerk == p.type,
+                        unlocked:
+                            p.type == PerkType.none ||
+                            progress.isUnlocked(ShopCategory.perk, p.id),
+                        shopItem: p.type == PerkType.none
+                            ? null
+                            : progress.catalog.shopItemFor(
+                                ShopCategory.perk,
+                                p.id,
+                              ),
+                        progress: progress,
+                        onSelect: () => progress.selectPerk(p.type),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                PressableButton(
+                  key: const Key('prelevel_start_button'),
+                  label: 'Twende! Apply & Start',
+                  icon: Icons.play_arrow_rounded,
+                  variant: PressableButtonVariant.primary,
+                  onPressed: onApplyStart,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ShopChoiceChip extends StatelessWidget {
+  const _ShopChoiceChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.unlocked,
+    required this.shopItem,
+    required this.progress,
+    required this.onSelect,
+  });
+
+  final String label;
+  final bool selected;
+  final bool unlocked;
+  final ShopItemSpec? shopItem;
+  final PlayerProgress progress;
+  final VoidCallback onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final canBuy = !unlocked && shopItem != null && progress.canPurchase(shopItem!);
+    final display = unlocked
+        ? label
+        : (shopItem == null
+              ? '$label (Locked)'
+              : '$label (${shopItem!.costTips}¢/${shopItem!.requiredStars}★)');
+    return PressableButton(
+      label: display,
+      variant: selected
+          ? PressableButtonVariant.primary
+          : (canBuy
+                ? PressableButtonVariant.secondary
+                : PressableButtonVariant.neutral),
+      compact: true,
+      onPressed: unlocked
+          ? onSelect
+          : (canBuy
+                ? () {
+                    progress.purchase(shopItem!);
+                    onSelect();
+                  }
+                : null),
+    );
+  }
+}
+
+class _ScoringResultOverlay extends StatefulWidget {
   const _ScoringResultOverlay({
     required this.score,
     required this.customer,
@@ -552,119 +970,234 @@ class _ScoringResultOverlay extends StatelessWidget {
   final VoidCallback onNext;
 
   @override
+  State<_ScoringResultOverlay> createState() => _ScoringResultOverlayState();
+}
+
+class _ScoringResultOverlayState extends State<_ScoringResultOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _anim;
+
+  @override
+  void initState() {
+    super.initState();
+    _anim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2100),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final score = widget.score;
     final pct = (score.finalPercent * 100).round();
     final steadyPct = (score.steadiness * 100).round();
 
-    return ColoredBox(
-      color: AppColors.ink.withValues(alpha: 0.55),
-      child: Center(
-        child: Container(
-          key: const Key('game_result_card'),
-          margin: const EdgeInsets.all(AppSpacing.lg),
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(
-            color: AppColors.cardWhite,
-            borderRadius: BorderRadius.circular(AppRadii.card),
-            border: Border.all(color: AppColors.ink, width: 3.0),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Text(
-                score.didSpillFail
-                    ? 'Pole! Glass Spilled!'
-                    : customer.reactionLine(score.reaction),
-                style: AppTypography.cardTitle,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  for (var s = 1; s <= 3; s++)
-                    Icon(
-                      s <= score.stars
-                          ? Icons.star_rounded
-                          : Icons.star_border_rounded,
-                      color: s <= score.stars
-                          ? AppColors.chaiGold
-                          : AppColors.outlineMuted,
-                      size: 32,
-                    ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Fill: $pct%  •  Steadiness: $steadyPct%  •  Tips: +${score.tips}',
-                style: AppTypography.body,
-                textAlign: TextAlign.center,
-              ),
-              if (score.isZeroSpill || score.sneakySipCount > 0) ...<Widget>[
-                const SizedBox(height: 4),
-                Text(
-                  [
-                    if (score.isZeroSpill) 'ZERO SPILL BONUS!',
-                    if (score.sneakySipCount > 0)
-                      'Sneaky Sips: ${score.sneakySipCount} (suspicious customer!)',
-                  ].join('  •  '),
-                  style: AppTypography.label.copyWith(
-                    color: score.isZeroSpill
-                        ? AppColors.coastalTeal
-                        : AppColors.coralAlert,
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        ColoredBox(
+          color: AppColors.ink.withValues(alpha: 0.55),
+          child: Center(
+            child: AnimatedBuilder(
+              animation: _anim,
+              builder: (context, _) {
+                final t = _anim.value;
+                final tipT = Curves.easeOutCubic.transform((t / 0.48).clamp(0.0, 1.0));
+                final shownTips = (score.tips * tipT).round();
+
+                return Container(
+                  key: const Key('game_result_card'),
+                  margin: const EdgeInsets.all(AppSpacing.lg),
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.cardWhite,
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    border: Border.all(color: AppColors.ink, width: 3.0),
                   ),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: AppSpacing.xs,
-                runSpacing: AppSpacing.xs,
-                children: <Widget>[
-                  if (hasCheckpoint && score.didSpillFail)
-                    PressableButton(
-                      key: const Key('game_checkpoint_button'),
-                      label: 'Checkpoint',
-                      variant: PressableButtonVariant.neutral,
-                      compact: true,
-                      onPressed: onRetryCheckpoint,
-                    ),
-                  PressableButton(
-                    key: const Key('game_retry_button'),
-                    label: 'Replay (<1s)',
-                    variant: PressableButtonVariant.danger,
-                    compact: true,
-                    onPressed: onRestart,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Text(
+                        score.didSpillFail
+                            ? 'Pole! Glass Spilled!'
+                            : widget.customer.reactionLine(score.reaction),
+                        style: AppTypography.cardTitle,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          for (var s = 1; s <= 3; s++) ...<Widget>[
+                            Builder(
+                              builder: (context) {
+                                final earned = s <= score.stars;
+                                final delay = (s - 1) * 0.14;
+                                final rawS = ((t - delay) / 0.30).clamp(0.0, 1.0);
+                                final scale = earned
+                                    ? Curves.elasticOut.transform(rawS).clamp(0.0, 1.35)
+                                    : 1.0;
+                                return Transform.scale(
+                                  scale: scale,
+                                  child: Icon(
+                                    earned
+                                        ? Icons.star_rounded
+                                        : Icons.star_border_rounded,
+                                    color: earned
+                                        ? AppColors.chaiGold
+                                        : AppColors.outlineMuted,
+                                    size: 36,
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Fill: $pct%  •  Steadiness: $steadyPct%  •  Tips: +$shownTips',
+                        style: AppTypography.body,
+                        textAlign: TextAlign.center,
+                      ),
+                      if (score.isZeroSpill ||
+                          score.specialOrderMatched ||
+                          score.droppedCherry ||
+                          score.coasterAbsorbedFraction > 0.0 ||
+                          score.sneakySipCount > 0) ...<Widget>[
+                        const SizedBox(height: 4),
+                        Text(
+                          [
+                            if (score.specialOrderMatched) 'SPECIAL ORDER +20%!',
+                            if (score.isZeroSpill) 'ZERO SPILL BONUS!',
+                            if (score.coasterAbsorbedFraction > 0.0)
+                              'COASTER SAVED ${(score.coasterAbsorbedFraction * 100).toStringAsFixed(1)}%!',
+                            if (score.droppedCherry) 'Cherry Lost (-8%)',
+                            if (score.sneakySipCount > 0)
+                              'Sneaky Sips: ${score.sneakySipCount}',
+                          ].join('  •  '),
+                          style: AppTypography.label.copyWith(
+                            color: (score.droppedCherry || score.sneakySipCount > 0)
+                                ? AppColors.coralAlert
+                                : AppColors.coastalTeal,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.md),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: AppSpacing.xs,
+                        runSpacing: AppSpacing.xs,
+                        children: <Widget>[
+                          if (widget.hasCheckpoint && score.didSpillFail)
+                            PressableButton(
+                              key: const Key('game_checkpoint_button'),
+                              label: 'Checkpoint',
+                              variant: PressableButtonVariant.neutral,
+                              compact: true,
+                              onPressed: widget.onRetryCheckpoint,
+                            ),
+                          PressableButton(
+                            key: const Key('game_retry_button'),
+                            label: 'Replay (<1s)',
+                            variant: PressableButtonVariant.danger,
+                            compact: true,
+                            onPressed: widget.onRestart,
+                          ),
+                          if (score.isCleared)
+                            PressableButton(
+                              key: const Key('game_next_button'),
+                              label: 'Next Level',
+                              variant: PressableButtonVariant.primary,
+                              compact: true,
+                              onPressed: widget.onNext,
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
-                  if (score.isCleared)
-                    PressableButton(
-                      key: const Key('game_next_button'),
-                      label: 'Next Level',
-                      variant: PressableButtonVariant.primary,
-                      compact: true,
-                      onPressed: onNext,
-                    ),
-                ],
-              ),
-            ],
+                );
+              },
+            ),
           ),
         ),
-      ),
+        if (!score.didSpillFail && score.stars == 3)
+          IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _anim,
+              builder: (context, _) => CustomPaint(
+                key: const Key('game_confetti_burst'),
+                painter: ConfettiBurstPainter(progress: _anim.value),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
 
 class _BottomPlayHud extends StatelessWidget {
-  const _BottomPlayHud({required this.runner});
+  const _BottomPlayHud({
+    required this.runner,
+    required this.leftHandMirror,
+  });
 
   final LevelRunner runner;
+  final bool leftHandMirror;
 
   @override
   Widget build(BuildContext context) {
-    final trayDeg = (runner.renderTrayAngleRad * 180.0 / math.pi).toStringAsFixed(1);
+    final trayDeg =
+        (runner.renderTrayAngleRad * 180.0 / math.pi).toStringAsFixed(1);
     final gText = '${runner.activeGravityMultiplier.toStringAsFixed(2)}G';
+
+    final sipButton = Listener(
+      onPointerDown: (_) => runner.setEmergencySipHeld(true),
+      onPointerUp: (_) => runner.setEmergencySipHeld(false),
+      onPointerCancel: (_) => runner.setEmergencySipHeld(false),
+      child: PressableButton(
+        key: const Key('game_sip_button'),
+        label: 'Hold Sip',
+        variant: PressableButtonVariant.secondary,
+        compact: true,
+        onPressed: () {},
+      ),
+    );
+
+    final perkSpec = PerkSpec.forType(runner.equippedPerk);
+    final perkButton = runner.equippedPerk != PerkType.none
+        ? PressableButton(
+            key: const Key('game_perk_button'),
+            label: runner.equippedPerk == PerkType.coaster
+                ? (runner.isPerkUsed ? 'Coaster Used' : 'Coaster Armed')
+                : (runner.isPerkUsed
+                      ? (runner.isPerkEffectActive
+                            ? '${perkSpec.name} ${runner.perkEffectRemainingSeconds.toStringAsFixed(1)}s'
+                            : '${perkSpec.name} Used')
+                      : 'Use ${perkSpec.name}'),
+            variant: runner.isPerkEffectActive
+                ? PressableButtonVariant.primary
+                : PressableButtonVariant.neutral,
+            compact: true,
+            onPressed: runner.canActivatePerk ? runner.activatePerk : null,
+          )
+        : null;
+
+    final telemetryText = Expanded(
+      child: Text(
+        'Pace ${runner.trayState.paceMultiplier.toStringAsFixed(2)}x • Tray $trayDeg° • $gText',
+        overflow: TextOverflow.ellipsis,
+        style: AppTypography.label,
+      ),
+    );
 
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -680,28 +1213,25 @@ class _BottomPlayHud extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  'Pace ${runner.trayState.paceMultiplier.toStringAsFixed(2)}x • Tray $trayDeg° • $gText',
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.label,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Listener(
-                onPointerDown: (_) => runner.setEmergencySipHeld(true),
-                onPointerUp: (_) => runner.setEmergencySipHeld(false),
-                onPointerCancel: (_) => runner.setEmergencySipHeld(false),
-                child: PressableButton(
-                  key: const Key('game_sip_button'),
-                  label: 'Hold Sip',
-                  variant: PressableButtonVariant.secondary,
-                  compact: true,
-                  onPressed: () {},
-                ),
-              ),
-            ],
+            children: leftHandMirror
+                ? <Widget>[
+                    sipButton,
+                    if (perkButton != null) ...<Widget>[
+                      const SizedBox(width: 4),
+                      perkButton,
+                    ],
+                    const SizedBox(width: AppSpacing.xs),
+                    telemetryText,
+                  ]
+                : <Widget>[
+                    telemetryText,
+                    if (perkButton != null) ...<Widget>[
+                      const SizedBox(width: 4),
+                      perkButton,
+                    ],
+                    const SizedBox(width: AppSpacing.xs),
+                    sipButton,
+                  ],
           ),
           if (runner.isDebugSource && !runner.isBotEnabled) ...<Widget>[
             Row(
@@ -719,11 +1249,18 @@ class _BottomPlayHud extends StatelessWidget {
                     onChanged: runner.setDebugRoll,
                   ),
                 ),
-                Text(
-                  'A/D Roll • W/S Pace',
-                  style: AppTypography.label.copyWith(fontSize: 10),
+                PressableButton(
+                  label: 'Level 0°',
+                  variant: PressableButtonVariant.neutral,
+                  compact: true,
+                  onPressed: runner.resetTilt,
                 ),
               ],
+            ),
+            const Text(
+              'Keys: A/D or Left/Right = Tilt • W/S = Pace • Space = Rest/Retry • P = Perk',
+              style: AppTypography.telemetrySub,
+              textAlign: TextAlign.center,
             ),
           ],
         ],

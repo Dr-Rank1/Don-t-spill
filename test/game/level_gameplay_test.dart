@@ -114,8 +114,8 @@ void main() {
     });
   });
 
-  group('Bot Difficulty Validation Across All 12 Levels', () {
-    test('Expert bot earns 3 stars and Average bot earns >= 1 star on EVERY level 1..12', () {
+  group('Bot Difficulty Validation Across All 18 Levels', () {
+    test('Expert bot earns 3 stars and Average bot earns >= 1 star on EVERY level 1..18', () {
       final failures = <String>[];
       for (final level in levels) {
         final world = worldMap[level.worldId]!;
@@ -188,6 +188,7 @@ void main() {
 
       await tester.pumpWidget(
         DontSpillApp(
+          autoInitServices: false,
           controllerFactory: () => HelloGlassController(
             tiltSource: DebugTiltSource(),
             wakelockToggler: (_) async {},
@@ -226,6 +227,12 @@ void main() {
       await tester.tap(pill12);
       await tester.pump();
       expect(find.text('Pothole Highway'), findsOneWidget);
+
+      final pill18 = find.byKey(const Key('level_pill_w3_l06'));
+      await tester.ensureVisible(pill18);
+      await tester.tap(pill18);
+      await tester.pump();
+      expect(find.text('Harambee Grand Toast'), findsOneWidget);
 
       // Test keyboard tilt & quick restart.
       await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);

@@ -207,11 +207,13 @@ class LevelGenerator {
 
   static LiquidSpec _pickDrink(String worldId, math.Random rng) => switch (worldId) {
     'mama_chai_stall' => rng.nextBool() ? LiquidSpec.chai : LiquidSpec.water,
-    'matatu_ride' => LiquidSpec.soda,
-    'harambee_wedding' => LiquidSpec.honeyTea,
-    'lamu_dhow' => LiquidSpec.water,
-    'mara_sundowner' => LiquidSpec.honeyTea,
-    'orbit_cafe' => LiquidSpec.soda,
+    'matatu_ride' => rng.nextBool() ? LiquidSpec.soda : LiquidSpec.icedDrink,
+    'harambee_wedding' =>
+      rng.nextBool() ? LiquidSpec.milkshake : LiquidSpec.honeyTea,
+    'lamu_dhow' => rng.nextBool() ? LiquidSpec.mangoJuice : LiquidSpec.water,
+    'mara_sundowner' =>
+      rng.nextBool() ? LiquidSpec.honeyTea : LiquidSpec.icedDrink,
+    'orbit_cafe' => LiquidSpec.glowingPotion,
     _ => LiquidSpec.presets[rng.nextInt(LiquidSpec.presets.length)],
   };
 
@@ -225,9 +227,10 @@ class LevelGenerator {
     }
     return switch (worldId) {
       'mama_chai_stall' => rng.nextBool() ? GlassShape.tallGlass : GlassShape.tumbler,
-      'matatu_ride' => GlassShape.tumbler,
-      'harambee_wedding' => GlassShape.mug,
-      'lamu_dhow' => GlassShape.paperCup,
+      'matatu_ride' => rng.nextBool() ? GlassShape.paperCup : GlassShape.tumbler,
+      'harambee_wedding' =>
+        rng.nextBool() ? GlassShape.wideBowl : GlassShape.mug,
+      'lamu_dhow' => rng.nextBool() ? GlassShape.paperCup : GlassShape.wideBowl,
       _ => GlassShape.values[rng.nextInt(GlassShape.values.length)],
     };
   }

@@ -5,9 +5,13 @@ import 'package:flutter/material.dart';
 
 import '../core/config.dart';
 import '../sim/character_state.dart';
+import '../sim/ice_floater_sim.dart';
+import '../sim/juice_state.dart';
 import '../sim/liquid_spec.dart';
+import '../sim/tray_spec.dart';
 import '../sim/walk_cycle.dart';
 import '../ui/theme.dart';
+import 'drink_accents_painter.dart';
 import 'glass_painter.dart';
 import 'liquid_painter.dart';
 import 'particles.dart';
@@ -89,6 +93,14 @@ class WaiterFigureRenderer {
     LiquidPainter? liquidPainter,
     LiquidShaderCache? shaderCache,
     ParticleSystem? particles,
+    TraySpec tray = TraySpec.standard,
+    IceFloaterSim? iceSim,
+    bool cherryAttached = false,
+    double cherryXNorm = 0.5,
+    double cherryYFrac = 0.85,
+    double cherryAngleRad = 0.0,
+    List<TrayTrailSample>? trailSamples,
+    double? trailNowSeconds,
     bool forceTierA = false,
   }) {
     final s = figureHeightPx / 160.0;
@@ -202,6 +214,14 @@ class WaiterFigureRenderer {
       liquidPainter: liquidPainter,
       shaderCache: shaderCache,
       particles: particles,
+      tray: tray,
+      iceSim: iceSim,
+      cherryAttached: cherryAttached,
+      cherryXNorm: cherryXNorm,
+      cherryYFrac: cherryYFrac,
+      cherryAngleRad: cherryAngleRad,
+      trailSamples: trailSamples,
+      trailNowSeconds: trailNowSeconds ?? timeSeconds,
       forceTierA: forceTierA,
     );
 
@@ -503,6 +523,14 @@ class WaiterFigureRenderer {
     required LiquidPainter? liquidPainter,
     required LiquidShaderCache? shaderCache,
     required ParticleSystem? particles,
+    required TraySpec tray,
+    required IceFloaterSim? iceSim,
+    required bool cherryAttached,
+    required double cherryXNorm,
+    required double cherryYFrac,
+    required double cherryAngleRad,
+    required List<TrayTrailSample>? trailSamples,
+    required double trailNowSeconds,
     required bool forceTierA,
   }) {
     final vesselSize = Size(114.0 * s, 114.0 * s);
@@ -513,14 +541,36 @@ class WaiterFigureRenderer {
       trayPaddingPx: 11.0 * s,
     );
 
+    if (trailSamples != null) {
+      canvas.save();
+      canvas.translate(trayPivot.dx, trayPivot.dy);
+      DrinkAccentsPainter.paintTrayGhostTrail(
+        canvas: canvas,
+        samples: trailSamples,
+        nowSeconds: trailNowSeconds,
+        arcRadiusPx: geometry.trayHalfWidthPx,
+      );
+      canvas.restore();
+    }
+
     canvas.save();
     canvas.translate(trayPivot.dx, trayPivot.dy);
     canvas.rotate(trayAngleRad);
+
+    if (liquidSpec != null) {
+      DrinkAccentsPainter.paintPotionGlow(
+        canvas: canvas,
+        interiorBounds: geometry.interiorBounds,
+        spec: liquidSpec,
+        timeSeconds: timeSeconds,
+      );
+    }
 
     _glassPainter.paintBackWall(
       canvas,
       geometry,
       isCaution: nearRimRatio >= 0.92,
+      tray: tray,
     );
 
     if (liquidSpec != null &&
@@ -541,15 +591,34 @@ class WaiterFigureRenderer {
         qualityTier: qualityTier,
         shaderCache: shaderCache,
         forceTierA: forceTierA,
-        paintInteriorBubbles: particles == null
-            ? null
-            : (c) => particles.paintInterior(
-                canvas: c,
-                interiorBounds: geometry.interiorBounds,
-                widthAtYNorm: geometry.interiorWidthAtYNorm,
-              ),
+        paintInteriorBubbles: (c) {
+          particles?.paintInterior(
+            canvas: c,
+            interiorBounds: geometry.interiorBounds,
+            widthAtYNorm: geometry.interiorWidthAtYNorm,
+          );
+          if (iceSim != null && iceSim.cubeCount > 0) {
+            DrinkAccentsPainter.paintIceCubes(
+              canvas: c,
+              interiorBounds: geometry.interiorBounds,
+              widthMeters: geometry.spec.interiorWidthMeters,
+              rimHeightMeters: geometry.spec.rimHeightMeters,
+              iceSim: iceSim,
+            );
+          }
+        },
       );
       canvas.restore();
+
+      DrinkAccentsPainter.paintMilkshakeCherry(
+        canvas: canvas,
+        interiorBounds: geometry.interiorBounds,
+        hasCherry: liquidSpec.hasCherry,
+        cherryAttached: cherryAttached,
+        cherryXNorm: cherryXNorm,
+        cherryYFrac: cherryYFrac,
+        cherryAngleRad: cherryAngleRad,
+      );
     }
 
     _glassPainter.paintFrontGlass(

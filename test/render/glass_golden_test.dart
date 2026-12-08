@@ -18,6 +18,7 @@ void main() {
       GlassShape.tumbler: LiquidSpec.water,
       GlassShape.mug: LiquidSpec.chai,
       GlassShape.tallGlass: LiquidSpec.soda,
+      GlassShape.wideBowl: LiquidSpec.mangoJuice,
       GlassShape.paperCup: LiquidSpec.honeyTea,
     };
 

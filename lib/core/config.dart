@@ -464,4 +464,52 @@ abstract final class LevelConfig {
 
   /// Per sneaky sip multiplicative tip penalty (`0.72` per sip).
   static const double sipTipPenaltyFactor = 0.72;
+
+  /// Bonus tip multiplier (`+20%`) when player fulfills the level's Special Order drink.
+  static const double specialOrderBonusMultiplier = 1.20;
+
+  /// Fractional spill penalty added when a Milkshake's cherry slides off the surface.
+  static const double cherryDropSpillPenalty = 0.08;
+}
+
+/// Tunables for specialized drink physics (viscous creep, cherry, ice floaters) & perks.
+abstract final class DrinkVarietyConfig {
+  /// Critical-damping onset threshold (`1/s`) above which thick liquids enter viscous creep.
+  static const double thickViscousThreshold = 0.85;
+
+  /// Linear multiplier mapping spec `damping` into baseline velocity decay (`1/s`).
+  static const double baselineDampingGain = 2.6;
+
+  /// Saturating viscous creep drag multiplier for thick drinks (`damping > threshold`).
+  static const double thickViscousDragGain = 225.0;
+
+  /// Denominator saturation factor keeping heavy syrups responsive while slow to settle.
+  static const double thickDragSaturation = 1.0;
+
+  /// Added inertial resistance factor per unit thickness above threshold.
+  static const double thickInertiaScale = 0.35;
+
+  /// Maximum combined tray/surface slope (rad) before the Milkshake cherry tumbles off.
+  static const double cherryFallSlopeRad = 0.34;
+
+  /// Default number of floating 1D ice cubes spawned in Iced Drink.
+  static const int defaultIceCubeCount = 4;
+
+  /// Liquid velocity kick imparted when an ice cube strikes a glass wall (m/s).
+  static const double iceWallKickVelocity = 0.045;
+
+  /// Duration of the one-use Steady Hands slow-mo perk (seconds).
+  static const double steadyHandsDurationSeconds = 2.0;
+
+  /// Time scale during Steady Hands perk (`0.42x` speed).
+  static const double steadyHandsTimeScale = 0.42;
+
+  /// Maximum spill volume fraction absorbed by the Coaster perk (`5%`).
+  static const double coasterMaxAbsorbFraction = 0.05;
+
+  /// Duration of the Anti-Foam Pill shield (seconds).
+  static const double antiFoamDurationSeconds = 8.0;
+
+  /// Foam generation multiplier while Anti-Foam Pill is active (`90%` reduction).
+  static const double antiFoamGainMultiplier = 0.10;
 }

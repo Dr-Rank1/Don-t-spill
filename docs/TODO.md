@@ -17,13 +17,13 @@ Items intentionally deferred from Milestone 1 so there are no silent placeholder
 
 ## Levels, Worlds & Progression (`lib/data/`, `assets/levels/`, `assets/worlds/`)
 - [x] Author all 6 world visual specs (`assets/worlds/*.json`) with palettes, 3–4 parallax layers (`<= 40` draw ops), ground surfaces, and ambient particles.
-- [x] Define level & hazard telegraph (>= 1.2 s lead time) course schemas, World 1–2 campaign levels (`w1_l01..w2_l06`), scoring, and Endless/Daily procedural generator.
-- [ ] Author authored campaign levels for Worlds 3–6 (`harambee_wedding`, `lamu_dhow`, `mara_sundowner`, `orbit_cafe`) and star/tip unlock progression.
-- [ ] Implement drink & cup presets (chai glass, coconut bowl, demitasse, orbit bulb) and star/tip unlock progression.
+- [x] Define level & hazard telegraph (>= 1.2 s lead time) course schemas, World 1–3 campaign levels (`w1_l01..w3_l06`), scoring, Special Orders (`+20%`), and Endless/Daily procedural generator.
+- [x] Implement 8 drinks (including `Iced Drink` 1D floaters & `Milkshake` cherry), 5 cups (`Tumbler`, `Mug`, `Tall Glass`, `Wide Bowl`, `Lidded Paper Cup`), 4 trays, 3 perks, and star/tip unlock catalogs (`assets/data/*.json`).
+- [ ] Author authored campaign levels for Worlds 4–6 (`lamu_dhow`, `mara_sundowner`, `orbit_cafe`).
 
-## Audio (`lib/audio/`, `tool/`)
-- [ ] Create synthesis script in `tool/` to procedurally generate splash, clink, footstep, and Swahili-flavored stinger WAV/PCM assets (no downloaded audio).
-- [ ] Build low-overhead audio playback manager in `lib/audio/`.
+## Audio, Haptics & Juice (`lib/audio/`, `tool/`)
+- [x] Create deterministic synthesis script `tool/generate_sfx.dart` producing 25 44.1 kHz 16-bit mono WAV assets (`assets/audio/`, zero clipping).
+- [x] Build pooled `flutter_soloud` audio playback manager (`lib/audio/audio_service.dart`), continuous haptics (`lib/audio/haptics_service.dart`), and hit-stop/slow-mo/shake/vignette/caption/confetti juice (`lib/sim/juice_state.dart`).
 
 ## Monetization & Platform (`lib/monetization/`, `integration_test/`)
 - [ ] Define non-intrusive tip-jar / cosmetic unlock hooks in `lib/monetization/`.

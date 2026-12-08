@@ -43,6 +43,8 @@ class LevelSpec {
     this.subtitle,
     this.ambientFatigueStrength = 0.0,
     this.isBoss = false,
+    this.specialOrderDrinkId,
+    this.allowDrinkChoice = true,
   });
 
   /// Parses JSON map into [LevelSpec]. Throws [FormatException] or
@@ -53,11 +55,16 @@ class LevelSpec {
     final drinkRaw = (json['drink'] as String?)?.trim() ?? '';
     final cupRaw = (json['cup'] as String?)?.trim() ?? '';
     final custRaw = (json['customer'] as String?)?.trim() ?? 'patient_mzee';
+    final specialOrderRaw = (json['specialOrder'] as String?)?.trim();
 
     final worldId = resolveWorldId(worldRaw);
     final drink = resolveDrink(drinkRaw);
     final cup = resolveCup(cupRaw);
     final customer = resolveCustomer(custRaw);
+    final specialOrderDrinkId =
+        (specialOrderRaw != null && specialOrderRaw.isNotEmpty)
+        ? resolveDrink(specialOrderRaw).id
+        : null;
 
     final fill = (json['fill'] as num).toDouble();
     final lengthMeters = (json['lengthMeters'] as num).toDouble();
@@ -89,6 +96,8 @@ class LevelSpec {
           ? (json['fatigueStrength'] as num).toDouble()
           : 0.0,
       isBoss: json['isBoss'] as bool? ?? false,
+      specialOrderDrinkId: specialOrderDrinkId,
+      allowDrinkChoice: json['allowDrinkChoice'] as bool? ?? true,
     );
 
     LevelValidator.assertValid(spec);
@@ -115,8 +124,19 @@ class LevelSpec {
   final double ambientFatigueStrength;
   final bool isBoss;
 
+  /// Optional customer special-order drink id rewarding `+20%` tips if chosen.
+  final String? specialOrderDrinkId;
+
+  /// Whether player may freely swap among unlocked drinks before starting.
+  final bool allowDrinkChoice;
+
   /// Resolves display title falling back to formatted [id].
   String get displayTitle => title ?? id.toUpperCase();
+
+  /// Effective Special Order [LiquidSpec] if requested by this level.
+  LiquidSpec? get specialOrderDrink => specialOrderDrinkId != null
+      ? LiquidSpec.byId(specialOrderDrinkId!)
+      : null;
 
   /// Resolves world ID aliases cleanly (`nairobi_chai` -> `mama_chai_stall`, etc.).
   static String resolveWorldId(String raw) => switch (raw.toLowerCase()) {
@@ -129,23 +149,13 @@ class LevelSpec {
     _ => throw FormatException('Unknown world id "$raw"'),
   };
 
-  /// Resolves drink presets (`water`, `chai`, `soda`, `honey_tea`).
-  static LiquidSpec resolveDrink(String raw) => switch (raw.toLowerCase()) {
-    'water' => LiquidSpec.water,
-    'chai' => LiquidSpec.chai,
-    'soda' => LiquidSpec.soda,
-    'honey_tea' || 'honeytea' => LiquidSpec.honeyTea,
-    _ => throw FormatException('Unknown drink id "$raw"'),
-  };
+  /// Resolves all 8 drinks (`water`, `chai`, `soda`, `honey_tea`, `mango_juice`,
+  /// `milkshake`, `glowing_potion`, `iced_drink`) and known aliases.
+  static LiquidSpec resolveDrink(String raw) => LiquidSpec.byId(raw);
 
-  /// Resolves cup silhouettes cleanly (`tumbler`, `mug`, `tall_glass`, `paper_cup`).
-  static GlassShape resolveCup(String raw) => switch (raw.toLowerCase()) {
-    'tumbler' => GlassShape.tumbler,
-    'mug' => GlassShape.mug,
-    'tall_glass' || 'tallglass' => GlassShape.tallGlass,
-    'paper_cup' || 'papercup' => GlassShape.paperCup,
-    _ => throw FormatException('Unknown cup shape "$raw"'),
-  };
+  /// Resolves all 5 cup silhouettes (`tumbler`, `mug`, `tall_glass`, `wide_bowl`,
+  /// `lidded_paper_cup` / `paper_cup`).
+  static GlassShape resolveCup(String raw) => GlassShapeSpec.shapeFromId(raw);
 
   /// Resolves customer names cleanly (`patient_mzee` -> `CustomerArchetype.patientMzee`).
   static CustomerArchetype resolveCustomer(String raw) =>
@@ -266,9 +276,9 @@ abstract final class LevelValidator {
   }
 }
 
-/// Asset catalog loading and validating all authored campaign levels (`w1_l01..w2_l06`).
+/// Asset catalog loading and validating all authored campaign levels (`w1_l01..w3_l06`).
 abstract final class LevelCatalog {
-  /// Ordered campaign level IDs across World 1 and World 2 (12 levels total).
+  /// Ordered campaign level IDs across Worlds 1, 2, and 3 (18 levels total).
   static const List<String> levelIds = <String>[
     'w1_l01',
     'w1_l02',
@@ -282,6 +292,12 @@ abstract final class LevelCatalog {
     'w2_l04',
     'w2_l05',
     'w2_l06',
+    'w3_l01',
+    'w3_l02',
+    'w3_l03',
+    'w3_l04',
+    'w3_l05',
+    'w3_l06',
   ];
 
   /// Returns asset path for level [id].

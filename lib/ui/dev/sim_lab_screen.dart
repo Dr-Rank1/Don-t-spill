@@ -9,8 +9,10 @@ import '../../game/player_settings.dart';
 import '../../game/sim_lab_controller.dart';
 import '../../render/sim_lab_painter.dart';
 import '../../sim/bot_player.dart';
+import '../../sim/glass_shape.dart';
 import '../../sim/hand_model.dart';
 import '../../sim/liquid_spec.dart';
+import '../../sim/tray_spec.dart';
 import '../theme.dart';
 
 /// Developer physics tuning workbench displaying the 1D height-field polyline,
@@ -223,6 +225,7 @@ class _DrinkAndBotBar extends StatelessWidget {
                 children: <Widget>[
                   for (final preset in LiquidSpec.presets) ...<Widget>[
                     PressableButton(
+                      key: Key('sim_drink_${preset.id}'),
                       label: preset.name,
                       variant: controller.spec.id == preset.id
                           ? PressableButtonVariant.primary
@@ -231,6 +234,48 @@ class _DrinkAndBotBar extends StatelessWidget {
                       onPressed: () => controller.selectSpec(preset),
                     ),
                     if (preset != LiquidSpec.presets.last)
+                      const SizedBox(width: AppSpacing.xs),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: <Widget>[
+                  for (final cup in GlassShapeSpec.all) ...<Widget>[
+                    PressableButton(
+                      key: Key('sim_cup_${cup.id}'),
+                      label: cup.name,
+                      variant: controller.cupShape == cup.shape
+                          ? PressableButtonVariant.secondary
+                          : PressableButtonVariant.neutral,
+                      compact: true,
+                      onPressed: () => controller.selectCup(cup.shape),
+                    ),
+                    if (cup != GlassShapeSpec.all.last)
+                      const SizedBox(width: AppSpacing.xs),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: <Widget>[
+                  for (final tray in TraySpec.presets) ...<Widget>[
+                    PressableButton(
+                      key: Key('sim_tray_${tray.id}'),
+                      label: tray.name.replaceFirst(' Tray', ''),
+                      variant: controller.traySpec.id == tray.id
+                          ? PressableButtonVariant.secondary
+                          : PressableButtonVariant.neutral,
+                      compact: true,
+                      onPressed: () => controller.selectTray(tray),
+                    ),
+                    if (tray != TraySpec.presets.last)
                       const SizedBox(width: AppSpacing.xs),
                   ],
                 ],

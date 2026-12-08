@@ -1,0 +1,26 @@
+{
+  "id": "w3_l06",
+  "title": "Harambee Grand Toast",
+  "subtitle": "World 3 Boss: Bride's Special Milkshake through tent winds & dance steps",
+  "world": "harambee_wedding",
+  "drink": "milkshake",
+  "cup": "tall_glass",
+  "specialOrder": "milkshake",
+  "allowDrinkChoice": true,
+  "fill": 0.82,
+  "lengthMeters": 64,
+  "baseSpeed": 1.08,
+  "starThresholds": [0.58, 0.76, 0.90],
+  "customer": "diva_bride",
+  "fatigueStrength": 0.42,
+  "isBoss": true,
+  "events": [
+    {"at": 8.0, "type": "speed_bump", "magnitude": 0.50},
+    {"at": 15.0, "type": "gust", "dir": 1, "magnitude": 0.44, "duration": 2.0},
+    {"at": 24.0, "type": "shove", "dir": -1, "magnitude": 0.46},
+    {"at": 32.0, "type": "rest_stop", "magnitude": 0.0},
+    {"at": 38.0, "type": "stairs", "magnitude": 0.40, "duration": 1.3},
+    {"at": 47.0, "type": "pothole", "dir": 1, "magnitude": 0.50},
+    {"at": 55.0, "type": "gust", "dir": -1, "magnitude": 0.44, "duration": 1.8}
+  ]
+}

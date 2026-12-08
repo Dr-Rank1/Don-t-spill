@@ -1,0 +1,22 @@
+{
+  "id": "w3_l03",
+  "title": "Cherry on Top",
+  "subtitle": "New drink: Berry Milkshake — keep steep tilts tame or lose the cherry (-8%)!",
+  "world": "harambee_wedding",
+  "drink": "milkshake",
+  "cup": "tumbler",
+  "specialOrder": "milkshake",
+  "allowDrinkChoice": true,
+  "fill": 0.82,
+  "lengthMeters": 52,
+  "baseSpeed": 1.0,
+  "starThresholds": [0.60, 0.78, 0.91],
+  "customer": "diva_bride",
+  "events": [
+    {"at": 9.0, "type": "gust", "dir": 1, "magnitude": 0.38, "duration": 2.0},
+    {"at": 18.0, "type": "shove", "dir": -1, "magnitude": 0.42},
+    {"at": 27.0, "type": "speed_bump", "magnitude": 0.48},
+    {"at": 35.0, "type": "gust", "dir": -1, "magnitude": 0.40, "duration": 2.0},
+    {"at": 44.0, "type": "pothole", "dir": 1, "magnitude": 0.45}
+  ]
+}

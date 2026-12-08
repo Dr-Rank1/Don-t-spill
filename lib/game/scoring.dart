@@ -23,15 +23,20 @@ class LevelScore {
     required this.elapsedSeconds,
     required this.didSpillFail,
     required this.reaction,
+    this.specialOrderMatched = false,
+    this.droppedCherry = false,
+    this.cupTipMultiplier = 1.0,
+    this.coasterAbsorbedFraction = 0.0,
   });
 
   /// Completed or failed level ID.
   final String levelId;
 
-  /// Remaining liquid ratio in `[0, 1]` relative to initial glass fill.
+  /// Remaining liquid ratio in `[0, 1]` relative to initial glass fill
+  /// (after deducting any Milkshake cherry drop penalty).
   final double finalPercent;
 
-  /// Spilled liquid ratio relative to initial glass fill.
+  /// Spilled liquid ratio relative to initial glass fill (plus cherry penalty).
   final double spilledFraction;
 
   /// Normalized smoothness (`1.0 - averageSloshEnergy`) in `[0, 1]`.
@@ -43,10 +48,10 @@ class LevelScore {
   /// Stars earned (`0..3`) checked against `LevelSpec.starThresholds`.
   final int stars;
 
-  /// True when cumulative spilled fraction remained `< 0.5%`.
+  /// True when cumulative spilled fraction remained `< 0.5%` and cherry intact.
   final bool isZeroSpill;
 
-  /// Earned coin tips computed from `floor(base * percent^2 * (1 + streak) * sipPenalty)`.
+  /// Earned coin tips including cup multiplier & Special Order `+20%` bonus.
   final int tips;
 
   /// Count of emergency sneaky sips taken during delivery.
@@ -61,6 +66,18 @@ class LevelScore {
   /// Customer reaction bucket based on delivered fill percentage.
   final CustomerReaction reaction;
 
+  /// True when player picked and delivered the customer's Special Order drink.
+  final bool specialOrderMatched;
+
+  /// True when a Milkshake cherry tumbled off during the run (`-8%` penalty).
+  final bool droppedCherry;
+
+  /// Tip scalar applied by the chosen cup (e.g. `0.50` for Lidded Paper Cup).
+  final double cupTipMultiplier;
+
+  /// Total spill fraction intercepted cleanly by a Coaster perk.
+  final double coasterAbsorbedFraction;
+
   /// Whether at least 1 star was earned on delivery.
   bool get isCleared => !didSpillFail && stars >= 1;
 }
@@ -70,7 +87,7 @@ abstract final class ScoringCalculator {
   /// Computes [LevelScore] for [level].
   ///
   /// Tips follow:
-  /// `floor(base * percent^2 * (1 + streakBonus) * sipPenalty)`.
+  /// `floor(base * percent^2 * (1 + streakBonus) * sipPenalty * cupTipMultiplier * specialOrderBonus)`.
   static LevelScore compute({
     required LevelSpec level,
     required double remainingFraction,
@@ -81,11 +98,18 @@ abstract final class ScoringCalculator {
     int winStreak = 0,
     double baseTips = LevelConfig.baseTipCoins,
     bool didSpillFail = false,
+    double cherryPenaltyFraction = 0.0,
+    double cupTipMultiplier = 1.0,
+    bool specialOrderMatched = false,
+    double coasterAbsorbedFraction = 0.0,
   }) {
+    final safeCherryPenalty = math.max(0.0, cherryPenaltyFraction);
+    final droppedCherry = safeCherryPenalty > 0.0;
+
     final finalPercent = didSpillFail
         ? 0.0
-        : remainingFraction.clamp(0.0, 1.0);
-    final safeSpilled = math.max(0.0, spilledFraction);
+        : (remainingFraction - safeCherryPenalty).clamp(0.0, 1.0);
+    final safeSpilled = math.max(0.0, spilledFraction) + safeCherryPenalty;
     final steadiness = (1.0 - averageSloshEnergy).clamp(0.0, 1.0);
 
     final parTime =
@@ -109,19 +133,29 @@ abstract final class ScoringCalculator {
     }
 
     final isZeroSpill =
-        !didSpillFail && safeSpilled < LevelConfig.zeroSpillMaxFraction;
+        !didSpillFail &&
+        !droppedCherry &&
+        safeSpilled < LevelConfig.zeroSpillMaxFraction;
 
-    final streakBonus = (math.max(0, winStreak) * LevelConfig.streakBonusPerLevel)
-        .clamp(0.0, LevelConfig.maxStreakBonus);
+    final streakBonus =
+        (math.max(0, winStreak) * LevelConfig.streakBonusPerLevel).clamp(
+          0.0,
+          LevelConfig.maxStreakBonus,
+        );
     final sipPenalty = math.pow(
       LevelConfig.sipTipPenaltyFactor,
       math.max(0, sneakySipCount),
     );
+    final specialBonus = specialOrderMatched
+        ? LevelConfig.specialOrderBonusMultiplier
+        : 1.0;
     final rawTips =
         baseTips *
         (finalPercent * finalPercent) *
         (1.0 + streakBonus) *
-        sipPenalty;
+        sipPenalty *
+        cupTipMultiplier *
+        specialBonus;
     final tips = math.max(0, rawTips.floor());
 
     return LevelScore(
@@ -139,6 +173,10 @@ abstract final class ScoringCalculator {
       reaction: didSpillFail
           ? CustomerReaction.furious
           : CustomerReaction.fromRemainingFraction(finalPercent),
+      specialOrderMatched: specialOrderMatched,
+      droppedCherry: droppedCherry,
+      cupTipMultiplier: cupTipMultiplier,
+      coasterAbsorbedFraction: coasterAbsorbedFraction,
     );
   }
 }

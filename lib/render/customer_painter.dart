@@ -6,7 +6,10 @@ import 'package:flutter/material.dart';
 import '../core/config.dart';
 import '../sim/character_state.dart';
 import '../sim/glass_shape.dart';
+import '../sim/ice_floater_sim.dart';
+import '../sim/juice_state.dart';
 import '../sim/liquid_spec.dart';
+import '../sim/tray_spec.dart';
 import '../sim/walk_cycle.dart';
 import '../ui/theme.dart';
 import 'liquid_painter.dart';
@@ -602,6 +605,14 @@ class StageForegroundPainter extends CustomPainter {
     this.groundTopRatio = 0.76,
     this.shaderCache,
     this.particles,
+    this.tray = TraySpec.standard,
+    this.iceSim,
+    this.cherryAttached = false,
+    this.cherryXNorm = 0.5,
+    this.cherryYFrac = 0.85,
+    this.cherryAngleRad = 0.0,
+    this.trailSamples,
+    this.trailNowSeconds,
     this.forceTierA = false,
     super.repaint,
   });
@@ -628,6 +639,14 @@ class StageForegroundPainter extends CustomPainter {
   final double groundTopRatio;
   final LiquidShaderCache? shaderCache;
   final ParticleSystem? particles;
+  final TraySpec tray;
+  final IceFloaterSim? iceSim;
+  final bool cherryAttached;
+  final double cherryXNorm;
+  final double cherryYFrac;
+  final double cherryAngleRad;
+  final List<TrayTrailSample>? trailSamples;
+  final double? trailNowSeconds;
   final bool forceTierA;
 
   final WaiterFigureRenderer _waiter = WaiterFigureRenderer();
@@ -672,6 +691,14 @@ class StageForegroundPainter extends CustomPainter {
       liquidPainter: liquidPainter,
       shaderCache: shaderCache,
       particles: particles,
+      tray: tray,
+      iceSim: iceSim,
+      cherryAttached: cherryAttached,
+      cherryXNorm: cherryXNorm,
+      cherryYFrac: cherryYFrac,
+      cherryAngleRad: cherryAngleRad,
+      trailSamples: trailSamples,
+      trailNowSeconds: trailNowSeconds,
       forceTierA: forceTierA,
     );
   }

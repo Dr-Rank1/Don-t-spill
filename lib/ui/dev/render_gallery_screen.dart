@@ -7,6 +7,7 @@ import '../../core/config.dart';
 import '../../game/render_gallery_controller.dart';
 import '../../render/glass_painter.dart';
 import '../../sim/liquid_spec.dart';
+import '../../sim/tray_spec.dart';
 import '../theme.dart';
 
 /// Developer gallery displaying all 4 tray angles (`0`, `15`, `30`, `-30` deg),
@@ -173,6 +174,26 @@ class _DrinkAndShapeSelectors extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: AppSpacing.xs),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: <Widget>[
+              for (final tray in TraySpec.presets) ...<Widget>[
+                PressableButton(
+                  key: Key('render_tray_${tray.id}'),
+                  label: tray.name.replaceFirst(' Tray', ''),
+                  variant: controller.tray.id == tray.id
+                      ? PressableButtonVariant.secondary
+                      : PressableButtonVariant.neutral,
+                  compact: true,
+                  onPressed: () => controller.selectTray(tray),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -326,6 +347,12 @@ class _TimedDrinkScenePainter extends CustomPainter {
          timeSeconds: controller.elapsedSeconds,
          qualityTier: controller.qualityTier,
          liquidPainter: slot.liquidPainter,
+         tray: controller.tray,
+         iceSim: slot.sim.iceSim,
+         cherryAttached: slot.sim.cherryAttached,
+         cherryXNorm: slot.sim.cherryXNorm,
+         cherryYFrac: slot.sim.cherryYFrac,
+         cherryAngleRad: slot.sim.cherryAngleRad,
          shaderCache: controller.shaderCache,
          particles: slot.particles,
          forceTierA: controller.forceShaderFail,

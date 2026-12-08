@@ -2,6 +2,22 @@
 
 All notable changes to **Don't Spill** will be documented in this file.
 
+## [0.8.0] - 2026-12-08
+### Added
+- Created deterministic procedural audio synthesis script `tool/generate_sfx.dart` writing 25 44.1 kHz 16-bit mono WAV files (`3.66 MB` total, peaks `0.550–0.850`, zero clipping) into `assets/audio/`: 3 viscosity slosh loops (`slosh_thin`, `slosh_medium`, `slosh_thick`), 3 droplet plinks, spill splash, glass clink, 3 surface footsteps (`step_pavement`, `step_turf_deck`, `step_magboot`), 2 UI cues (`ui_pop`, `ui_whoosh`), delivery `success_arpeggio`, comedic `fail_sweep`, 6 ambient world loops, and 4 procedural pentatonic/percussion music loops.
+- Implemented `lib/audio/audio_service.dart` using `flutter_soloud: 5.5.2` with a 16-voice circular sound pool, continuous viscosity-matched slosh loop pitch/gain modulation driven by `sloshEnergy` and tray angular velocity, music ducking during major events, independent SFX/music mutes and volumes, and app lifecycle pause/resume.
+- Implemented `lib/audio/haptics_service.dart` using `vibration: 3.3.0` (`hasAmplitudeControl` runtime probe with `HapticFeedback` fallback) delivering continuous slosh-scaled vibration, pulsing danger ticks above `90%` rim ratio, sharp spill & delivery flourishes, and toggleable footstep ticks controlled via `SettingsScreen` (`PlayerSettings`).
+- Implemented pure-Dart `lib/sim/juice_state.dart` (`JuiceState`) and `lib/render/juice_overlay_painter.dart` + tray trail/accents: `60 ms` hit-stop on spill start, `0.30x` final-drop slow-mo with camera zoom push-in, capped trauma screen shake, pulsing `< 25%` liquid red vignette, randomized floating captions (`"Eish!"`, `"Pole!"`, `"Steady, steady..."`, etc.), `1.5 s` tray ghost trail, 3-star celebration confetti, rolling tip counter, and springy end-of-level stars.
+- Added audio WAV integrity, haptics, audio modulation, and juice unit tests in `test/audio/haptics_audio_juice_test.dart`, updated settings UI tests (`test/ui/settings_and_variety_ui_test.dart`), updated golden snapshots (`wideBowl`, `paperCup`, and stage previews), and verified live gameplay + spill-moment screenshot sequence in Chrome.
+
+## [0.7.0] - 2026-12-08
+### Added
+- Expanded `lib/sim/liquid_spec.dart` to all 8 distinct drinks (`Water`, `Chai`, `Soda`, `Honey Tea`, `Mango Juice`, `Milkshake`, `Glowing Potion`, `Iced Drink`) plus `lib/sim/ice_floater_sim.dart` (3–5 custom 1D floater ice cubes riding the wave slope, bouncing off cup walls, adding velocity kicks & clink events) and `LiquidSim` viscous creep settling, whipped-cream/cherry slip penalty (`-8%` on steep spill), and lid spill blocking (`50%` spill block, `0.5x` tips).
+- Expanded cups to all 5 shapes (`Tumbler`, `Mug`, `Tall Glass`, `Wide Bowl`, `Lidded Paper Cup`) in `lib/sim/glass_shape.dart` and `lib/render/glass_painter.dart`, added 4 trays (`Standard`, `Grippy`, `Heavy Wedding`, `Rubber Duck`) in `lib/sim/tray_spec.dart`, and 3 single-use perks (`Steady Hands`, `Coaster`, `Anti-Foam Pill`) in `lib/sim/perk_spec.dart`.
+- Added data catalogs `assets/data/drinks.json`, `assets/data/cups.json`, and `assets/data/shop.json` loaded via `lib/data/game_catalog.dart`, star/tip unlock progression in `lib/game/player_progress.dart`, `+20%` Special Order bonus in `lib/game/scoring.dart`, and 6 authored World 3 levels (`assets/levels/w3_l01.json..w3_l06.json`, 18 total campaign levels).
+- Added drink visual accents (`lib/render/drink_accents_painter.dart`, pulp specks & sparkles in `lib/render/particles.dart`), dev drink/cup/tray swappers on `SimLabScreen` and `RenderGalleryScreen`, and Pre-Level `Order & Loadout` customization card + active Perk trigger on `GameScreen`.
+- Added distinct physics settling-time tests (`Water` fastest at `2.733 s` to `Honey Tea` slowest at `22.933 s`), catalog/unlock tests, and 18-level Bot difficulty validation (`Expert` 3 stars & `Avg >= 1` star across all 18 levels).
+
 ## [0.6.0] - 2026-12-07
 ### Added
 - Implemented the pure-Dart 10-hazard catalog & 1D Perlin noise engine in `lib/sim/hazards.dart` (`HazardType`, `HazardEventSpec`, `HazardEngine`, `Perlin1D`): `pothole`, `speed_bump`, `stairs`, `gust`, `shove`, Matatu `brake`/`launch` (acting directly on liquid glass acceleration bypassing the tray), `wave_roll` (3–5 s sinusoidal swell), `monkey_ambush` (landing kick + 2 s Perlin tremor), `low_g_pulse` (gravity animated `0.35–1.4x`), distance fatigue `tremor`, and aligned 1 s `rest_stop` tables that reset fatigue, all with `>= 1.2 s` (`telegraphDistanceMeters`) advance warnings.

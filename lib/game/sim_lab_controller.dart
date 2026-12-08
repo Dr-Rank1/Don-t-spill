@@ -9,9 +9,11 @@ import '../core/config.dart';
 import '../core/game_loop.dart';
 import '../core/tilt_source.dart';
 import '../sim/bot_player.dart';
+import '../sim/glass_shape.dart';
 import '../sim/hand_model.dart';
 import '../sim/liquid_sim.dart';
 import '../sim/liquid_spec.dart';
+import '../sim/tray_spec.dart';
 
 /// Platform wakelock toggle signature for Sim Lab testability.
 typedef SimWakelockToggler = Future<void> Function(bool enable);
@@ -96,9 +98,11 @@ class SimLabController extends ChangeNotifier {
   CalibrationData _calibration;
   AssistSettings _assist;
   LiquidSpec _spec;
+  GlassShape _cupShape = GlassShape.tumbler;
+  TraySpec _traySpec = TraySpec.standard;
   int _columns = LiquidSimConfig.defaultColumns;
-  double _widthMeters = LiquidSimConfig.defaultWidthMeters;
-  double _rimHeightMeters = LiquidSimConfig.defaultRimHeightMeters;
+  double _widthMeters = GlassShapeSpec.tumbler.interiorWidthMeters;
+  double _rimHeightMeters = GlassShapeSpec.tumbler.rimHeightMeters;
   double _initialFillFraction = LiquidSimConfig.defaultInitialFillFraction;
   double _gScale = LiquidSimConfig.defaultGScale;
   double _damping;
@@ -146,6 +150,15 @@ class SimLabController extends ChangeNotifier {
 
   /// Active liquid preset.
   LiquidSpec get spec => _spec;
+
+  /// Active vessel silhouette (`Tumbler`, `Mug`, `Tall Glass`, `Wide Bowl`, `Lidded Paper Cup`).
+  GlassShape get cupShape => _cupShape;
+
+  /// Dimensional & gameplay metadata for [cupShape].
+  GlassShapeSpec get cupSpec => GlassShapeSpec.forShape(_cupShape);
+
+  /// Active serving tray physics/visual preset.
+  TraySpec get traySpec => _traySpec;
 
   /// Underlying shallow-water simulator.
   LiquidSim get sim => _sim;
@@ -249,6 +262,22 @@ class SimLabController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Selects a [GlassShape] vessel, updating width, rim height, arm length & lid physics.
+  void selectCup(GlassShape nextCup) {
+    _cupShape = nextCup;
+    final c = GlassShapeSpec.forShape(nextCup);
+    _widthMeters = c.interiorWidthMeters;
+    _rimHeightMeters = c.rimHeightMeters;
+    _rebuildSim();
+    notifyListeners();
+  }
+
+  /// Selects a [TraySpec] altering disturbance gain, inertia, and tray appearance.
+  void selectTray(TraySpec nextTray) {
+    _traySpec = nextTray;
+    notifyListeners();
+  }
+
   /// Resets fluid state, hand spring, bot delay ring, and droplets.
   void resetLiquid() {
     _sim.reset();
@@ -289,14 +318,18 @@ class SimLabController extends ChangeNotifier {
 
   /// Triggers a vertical Y-jolt ("Bump") with realistic slight tray knock.
   void triggerBump() {
-    _hand.applyVerticalJolt(_bumpAccelMagnitude, assist: _assist);
-    _hand.applyImpulse(0.85, assist: _assist);
+    _hand.applyVerticalJolt(_bumpAccelMagnitude, assist: _assist, tray: _traySpec);
+    _hand.applyImpulse(0.85, assist: _assist, tray: _traySpec);
   }
 
   /// Triggers a lateral horizontal X-force ("Shove") through [HandModel].
   void triggerShove() {
     _shoveDirection = -_shoveDirection;
-    _hand.applyForce(_shoveDirection * _shoveAccelMagnitude, assist: _assist);
+    _hand.applyForce(
+      _shoveDirection * _shoveAccelMagnitude,
+      assist: _assist,
+      tray: _traySpec,
+    );
   }
 
   /// Sets continuous wind torque applied to the disturbance oscillator.
@@ -340,7 +373,7 @@ class SimLabController extends ChangeNotifier {
   }
 
   void setRimHeightMeters(double value) {
-    final clamped = value.clamp(0.08, 0.20);
+    final clamped = value.clamp(0.06, 0.20);
     if ((clamped - _rimHeightMeters).abs() < 1e-4) {
       return;
     }
@@ -355,7 +388,7 @@ class SimLabController extends ChangeNotifier {
   }
 
   void setDamping(double value) {
-    _damping = value.clamp(0.0, 3.0);
+    _damping = value.clamp(0.0, 4.0);
     _sim.damping = _damping;
     notifyListeners();
   }
@@ -450,11 +483,13 @@ class SimLabController extends ChangeNotifier {
       widthMeters: _widthMeters,
       rimHeightMeters: _rimHeightMeters,
       initialFillFraction: _initialFillFraction,
+      density: _spec.density,
       damping: _damping,
       viscosity: _viscosity,
       foamGain: _foamGain,
       foamDecay: _foamDecay,
       fizz: _fizz,
+      spillBlockFraction: cupSpec.spillBlockFraction,
     );
     _prevHeights = Float64List(_columns);
     _renderHeights = Float64List(_columns);
@@ -517,6 +552,8 @@ class SimLabController extends ChangeNotifier {
       isDebugSource: _botPlayEnabled || isDebugSource,
       calibration: _botPlayEnabled ? CalibrationData.identity : _calibration,
       assist: _assist,
+      tray: _traySpec,
+      armLengthEffect: cupSpec.armLengthEffect,
       bypassDeadZoneAndAssist: bypassHumanFilter,
       emergencySipHeld: _emergencySipHeld,
       liquidSim: _sim,

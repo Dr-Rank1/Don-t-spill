@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/config.dart';
 import '../game/sim_lab_controller.dart';
 import '../ui/theme.dart';
+import 'drink_accents_painter.dart';
 
 /// Draws the 1D shallow-water height-field as a plain polyline inside a
 /// tilted glass outline, plus foam layer and spilled droplets.
@@ -26,8 +27,10 @@ class SimLabPainter extends CustomPainter {
     final unit = math.min(size.width, size.height);
     final pivot = Offset(size.width * 0.5, size.height * 0.78);
 
-    // Map physical glass meters to pixels cleanly regardless of tuned size.
-    final pxPerMeter = (unit * 0.62) / math.max(0.08, controller.rimHeightMeters);
+    // Map physical glass meters cleanly regardless of vessel aspect ratio.
+    final hScale = (unit * 0.60) / math.max(0.06, controller.rimHeightMeters);
+    final wScale = (size.width * 0.62) / math.max(0.06, controller.widthMeters);
+    final pxPerMeter = math.min(hScale, wScale);
     final glassWidthPx = controller.widthMeters * pxPerMeter;
     final glassHeightPx = controller.rimHeightMeters * pxPerMeter;
     final halfWidthPx = glassWidthPx * 0.5;
@@ -40,12 +43,38 @@ class SimLabPainter extends CustomPainter {
     canvas.translate(pivot.dx, pivot.dy);
     canvas.rotate(rollRad);
 
+    final bounds = Rect.fromLTRB(-halfWidthPx, -glassHeightPx, halfWidthPx, 0.0);
+    DrinkAccentsPainter.paintPotionGlow(
+      canvas: canvas,
+      interiorBounds: bounds,
+      spec: controller.spec,
+      timeSeconds: controller.sim.iceSim.cubeCount > 0 ? 1.0 : 0.6,
+    );
+
     _paintRimTicks(canvas, halfWidthPx, glassHeightPx);
     _paintLiquidAndFoam(
       canvas: canvas,
       halfWidthPx: halfWidthPx,
       glassWidthPx: glassWidthPx,
       pxPerMeter: pxPerMeter,
+    );
+    if (controller.sim.iceSim.cubeCount > 0) {
+      DrinkAccentsPainter.paintIceCubes(
+        canvas: canvas,
+        interiorBounds: bounds,
+        widthMeters: controller.widthMeters,
+        rimHeightMeters: controller.rimHeightMeters,
+        iceSim: controller.sim.iceSim,
+      );
+    }
+    DrinkAccentsPainter.paintMilkshakeCherry(
+      canvas: canvas,
+      interiorBounds: bounds,
+      hasCherry: controller.spec.hasCherry,
+      cherryAttached: controller.sim.cherryAttached,
+      cherryXNorm: controller.sim.cherryXNorm,
+      cherryYFrac: controller.sim.cherryYFrac,
+      cherryAngleRad: controller.sim.cherryAngleRad,
     );
     _paintGlassOutline(canvas, halfWidthPx, glassHeightPx);
     _paintTrayBase(canvas, halfWidthPx);
@@ -328,6 +357,15 @@ class SimLabPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     canvas.drawPath(_glassPath, glassStroke);
+
+    if (controller.cupSpec.hasLid) {
+      final lidBar = RRect.fromRectAndRadius(
+        Rect.fromLTRB(-halfWidthPx - 5.0, -glassHeightPx - 8.0, halfWidthPx + 5.0, -glassHeightPx + 3.0),
+        const Radius.circular(4.0),
+      );
+      canvas.drawRRect(lidBar, Paint()..color = const Color(0xFFFDF8EE));
+      canvas.drawRRect(lidBar, glassStroke..strokeWidth = 3.0);
+    }
   }
 
   void _paintTrayBase(Canvas canvas, double halfWidthPx) {
@@ -337,13 +375,20 @@ class SimLabPainter extends CustomPainter {
       const Radius.circular(7.0),
     );
     final isDanger = controller.sim.nearRimRatio >= 0.94;
+    final tray = controller.traySpec;
     final trayFill = Paint()
-      ..color = isDanger ? AppColors.coralAlert : AppColors.coastalTeal;
+      ..color = isDanger ? AppColors.coralAlert : Color(tray.colorArgb);
     final trayStroke = Paint()
       ..color = AppColors.ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3.5;
     canvas.drawRRect(trayRect, trayFill);
+    if (tray.hasGripPattern && !isDanger) {
+      final grip = Paint()..color = Color(tray.accentArgb);
+      for (var gx = -trayHalf + 12.0; gx <= trayHalf - 12.0; gx += 12.0) {
+        canvas.drawCircle(Offset(gx, 8.5), 1.8, grip);
+      }
+    }
     canvas.drawRRect(trayRect, trayStroke);
   }
 

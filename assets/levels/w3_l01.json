@@ -1,0 +1,21 @@
+{
+  "id": "w3_l01",
+  "title": "Marquee Entrance",
+  "subtitle": "New drink: Golden Honey Tea moves slow & heavy past dancing guests",
+  "world": "harambee_wedding",
+  "drink": "honey_tea",
+  "cup": "mug",
+  "specialOrder": "honey_tea",
+  "allowDrinkChoice": true,
+  "fill": 0.85,
+  "lengthMeters": 46,
+  "baseSpeed": 1.0,
+  "starThresholds": [0.60, 0.80, 0.94],
+  "customer": "diva_bride",
+  "events": [
+    {"at": 9.0, "type": "shove", "dir": 1, "magnitude": 0.42},
+    {"at": 19.0, "type": "gust", "dir": -1, "magnitude": 0.42, "duration": 1.9},
+    {"at": 30.0, "type": "speed_bump", "magnitude": 0.48},
+    {"at": 38.0, "type": "shove", "dir": -1, "magnitude": 0.44}
+  ]
+}

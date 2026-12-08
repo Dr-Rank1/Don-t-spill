@@ -12,6 +12,7 @@ import '../render/liquid_painter.dart';
 import '../render/particles.dart';
 import '../sim/liquid_sim.dart';
 import '../sim/liquid_spec.dart';
+import '../sim/tray_spec.dart';
 
 /// Measured paint-time stats for a single [QualityTier].
 class TierPaintStats {
@@ -105,6 +106,7 @@ class RenderGalleryController extends ChangeNotifier {
 
   GlassShape _shape;
   LiquidSpec _spec;
+  TraySpec _tray = TraySpec.standard;
   QualityTier _qualityTier;
   bool _forceShaderFail = false;
   double _elapsedSeconds = 0.0;
@@ -119,6 +121,9 @@ class RenderGalleryController extends ChangeNotifier {
 
   /// Active drink preset across all 4 preview panels.
   LiquidSpec get spec => _spec;
+
+  /// Active serving tray preset across all 4 preview panels.
+  TraySpec get tray => _tray;
 
   /// Active quality tier.
   QualityTier get qualityTier => _qualityTier;
@@ -176,6 +181,14 @@ class RenderGalleryController extends ChangeNotifier {
     }
     _spec = nextSpec;
     _rebuildSlots();
+    notifyListeners();
+  }
+
+  void selectTray(TraySpec nextTray) {
+    if (_tray.id == nextTray.id) {
+      return;
+    }
+    _tray = nextTray;
     notifyListeners();
   }
 

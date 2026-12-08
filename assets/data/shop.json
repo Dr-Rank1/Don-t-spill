@@ -1,0 +1,206 @@
+{
+  "items": [
+    {
+      "id": "water",
+      "category": "drink",
+      "name": "Water",
+      "description": "Honest baseline maji with snappy recovery.",
+      "costTips": 0,
+      "requiredStars": 0,
+      "defaultUnlocked": true
+    },
+    {
+      "id": "chai",
+      "category": "drink",
+      "name": "Chai",
+      "description": "Warm spiced Kenyan tea with creamy milk skin.",
+      "costTips": 0,
+      "requiredStars": 0,
+      "defaultUnlocked": true
+    },
+    {
+      "id": "soda",
+      "category": "drink",
+      "name": "Soda",
+      "description": "Fizzy baridi cola that foams over on hard shocks.",
+      "costTips": 60,
+      "requiredStars": 3,
+      "defaultUnlocked": false
+    },
+    {
+      "id": "honey_tea",
+      "category": "drink",
+      "name": "Honey Tea",
+      "description": "Thick amber tea — slow, heavy, and stubborn.",
+      "costTips": 80,
+      "requiredStars": 4,
+      "defaultUnlocked": false
+    },
+    {
+      "id": "mango_juice",
+      "category": "drink",
+      "name": "Mango Juice",
+      "description": "Rich pulp nectar with golden texture.",
+      "costTips": 110,
+      "requiredStars": 6,
+      "defaultUnlocked": false
+    },
+    {
+      "id": "milkshake",
+      "category": "drink",
+      "name": "Milkshake",
+      "description": "Creamy shake topped with a slope-sensitive cherry.",
+      "costTips": 140,
+      "requiredStars": 9,
+      "defaultUnlocked": false
+    },
+    {
+      "id": "iced_drink",
+      "category": "drink",
+      "name": "Iced Drink",
+      "description": "Chilled tamarind cooler with 4 bouncing ice cubes.",
+      "costTips": 160,
+      "requiredStars": 12,
+      "defaultUnlocked": false
+    },
+    {
+      "id": "glowing_potion",
+      "category": "drink",
+      "name": "Glowing Potion",
+      "description": "Low-drag Orbit Cafe elixir with shimmering sparks.",
+      "costTips": 220,
+      "requiredStars": 18,
+      "defaultUnlocked": false
+    },
+    {
+      "id": "tumbler",
+      "category": "cup",
+      "name": "Tumbler",
+      "description": "Baseline transparent cafe glass.",
+      "costTips": 0,
+      "requiredStars": 0,
+      "defaultUnlocked": true
+    },
+    {
+      "id": "mug",
+      "category": "cup",
+      "name": "Mug",
+      "description": "Narrow, forgiving ceramic mug with handle.",
+      "costTips": 50,
+      "requiredStars": 2,
+      "defaultUnlocked": false
+    },
+    {
+      "id": "tall_glass",
+      "category": "cup",
+      "name": "Tall Glass",
+      "description": "Long lever arm brings dramatic slosh momentum.",
+      "costTips": 90,
+      "requiredStars": 5,
+      "defaultUnlocked": false
+    },
+    {
+      "id": "lidded_paper_cup",
+      "category": "cup",
+      "name": "Lidded Paper Cup",
+      "description": "Lid blocks ~50% spills but halves earned tips.",
+      "costTips": 100,
+      "requiredStars": 6,
+      "defaultUnlocked": false
+    },
+    {
+      "id": "wide_bowl",
+      "category": "cup",
+      "name": "Wide Bowl",
+      "description": "Large, slow-rolling open festive bowl.",
+      "costTips": 150,
+      "requiredStars": 10,
+      "defaultUnlocked": false
+    },
+    {
+      "id": "standard",
+      "category": "tray",
+      "name": "Standard Tray",
+      "description": "Balanced coastal teal serving tray.",
+      "costTips": 0,
+      "requiredStars": 0,
+      "defaultUnlocked": true,
+      "disturbanceGainMultiplier": 1.0,
+      "inertiaMultiplier": 1.0,
+      "colorHex": "#FF169E8E",
+      "accentHex": "#FFF4A922"
+    },
+    {
+      "id": "grippy",
+      "category": "tray",
+      "name": "Grippy Tray",
+      "description": "High-friction mat cuts bump & wind disturbance gain by 28%.",
+      "costTips": 120,
+      "requiredStars": 6,
+      "defaultUnlocked": false,
+      "disturbanceGainMultiplier": 0.72,
+      "inertiaMultiplier": 1.05,
+      "hasGripPattern": true,
+      "colorHex": "#FF2B3A42",
+      "accentHex": "#FF4CD4B0"
+    },
+    {
+      "id": "heavy_wedding",
+      "category": "tray",
+      "name": "Heavy Wedding Tray",
+      "description": "Brass wedding tray with extra flywheel inertia.",
+      "costTips": 170,
+      "requiredStars": 12,
+      "defaultUnlocked": false,
+      "disturbanceGainMultiplier": 0.88,
+      "inertiaMultiplier": 1.50,
+      "hasOrnateRim": true,
+      "colorHex": "#FFD99B26",
+      "accentHex": "#FFFFF3C4"
+    },
+    {
+      "id": "rubber_duck",
+      "category": "tray",
+      "name": "Rubber Duck Tray",
+      "description": "Cosmetic sunshine tray with an enthusiastic tiny duck.",
+      "costTips": 200,
+      "requiredStars": 15,
+      "defaultUnlocked": false,
+      "disturbanceGainMultiplier": 1.0,
+      "inertiaMultiplier": 1.0,
+      "hasDuckProp": true,
+      "colorHex": "#FFF7C948",
+      "accentHex": "#FFE85D3F"
+    },
+    {
+      "id": "steady_hands",
+      "category": "perk",
+      "name": "Steady Hands",
+      "description": "One use per level: triggers 2 s of 0.42x focus slow-mo.",
+      "costTips": 40,
+      "requiredStars": 0,
+      "defaultUnlocked": true,
+      "durationSeconds": 2.0
+    },
+    {
+      "id": "coaster",
+      "category": "perk",
+      "name": "Coaster",
+      "description": "One use per level: absorbs the first spill burst up to 5%.",
+      "costTips": 70,
+      "requiredStars": 3,
+      "defaultUnlocked": false,
+      "maxAbsorbFraction": 0.05
+    },
+    {
+      "id": "anti_foam_pill",
+      "category": "perk",
+      "name": "Anti-Foam Pill",
+      "description": "One use per level: flattens foam & calms fizz for 8 s.",
+      "costTips": 85,
+      "requiredStars": 5,
+      "defaultUnlocked": false,
+      "durationSeconds": 8.0
+    }
+  ]
+}

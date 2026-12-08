@@ -1,0 +1,22 @@
+{
+  "id": "w3_l04",
+  "title": "Mango Punch Bowl",
+  "subtitle": "Wide Bowl + Mango Pulp — big slow waves across the lawn",
+  "world": "harambee_wedding",
+  "drink": "mango_juice",
+  "cup": "wide_bowl",
+  "specialOrder": "mango_juice",
+  "allowDrinkChoice": true,
+  "fill": 0.80,
+  "lengthMeters": 54,
+  "baseSpeed": 1.05,
+  "starThresholds": [0.58, 0.76, 0.90],
+  "customer": "patient_mzee",
+  "events": [
+    {"at": 9.0, "type": "gust", "dir": -1, "magnitude": 0.42, "duration": 2.1},
+    {"at": 19.0, "type": "pothole", "dir": 1, "magnitude": 0.46},
+    {"at": 28.0, "type": "rest_stop", "magnitude": 0.0},
+    {"at": 35.0, "type": "shove", "dir": 1, "magnitude": 0.46},
+    {"at": 44.0, "type": "gust", "dir": 1, "magnitude": 0.44, "duration": 1.9}
+  ]
+}

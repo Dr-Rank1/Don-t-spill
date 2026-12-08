@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../core/config.dart';
 import '../core/tilt_source.dart';
+import '../game/player_progress.dart';
 import '../game/player_settings.dart';
 import 'calibration_screen.dart';
 import 'theme.dart';
@@ -23,6 +24,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<PlayerSettings>();
+    final progress = context.watch<PlayerProgress?>();
     final assist = settings.assist;
     final cal = settings.calibration;
 
@@ -142,6 +144,149 @@ class SettingsScreen extends StatelessWidget {
                             ],
                           ),
                         ),
+                        const SizedBox(height: AppSpacing.md),
+                        _SettingsCard(
+                          title: 'HAPTICS & TACTILE FEEDBACK',
+                          subtitle:
+                              'Vibration rumble scales with sloshEnergy and pulses near the rim.',
+                          child: Column(
+                            children: <Widget>[
+                              SwitchListTile(
+                                key: const Key('settings_haptics_switch'),
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text(
+                                  'Enable Haptics',
+                                  style: AppTypography.cardTitle,
+                                ),
+                                subtitle: const Text(
+                                  'Master toggle for spill, slosh, danger, and delivery haptics.',
+                                  style: AppTypography.label,
+                                ),
+                                value: settings.hapticsEnabled,
+                                activeThumbColor: AppColors.coastalTeal,
+                                onChanged: settings.setHapticsEnabled,
+                              ),
+                              const Divider(color: AppColors.outlineMuted),
+                              SwitchListTile(
+                                key: const Key('settings_slosh_haptics_switch'),
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text(
+                                  'Slosh & Rim Danger Ticks',
+                                  style: AppTypography.cardTitle,
+                                ),
+                                subtitle: const Text(
+                                  'Continuous slosh vibration plus danger pulse above 90% rim.',
+                                  style: AppTypography.label,
+                                ),
+                                value: settings.sloshHapticsEnabled,
+                                activeThumbColor: AppColors.coastalTeal,
+                                onChanged: settings.hapticsEnabled
+                                    ? settings.setSloshHapticsEnabled
+                                    : null,
+                              ),
+                              const Divider(color: AppColors.outlineMuted),
+                              SwitchListTile(
+                                key: const Key(
+                                  'settings_footstep_haptics_switch',
+                                ),
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text(
+                                  'Footstep Ticks',
+                                  style: AppTypography.cardTitle,
+                                ),
+                                subtitle: const Text(
+                                  'Subtle tactile tick on every stride footfall.',
+                                  style: AppTypography.label,
+                                ),
+                                value: settings.footstepHapticsEnabled,
+                                activeThumbColor: AppColors.coastalTeal,
+                                onChanged: settings.hapticsEnabled
+                                    ? settings.setFootstepHapticsEnabled
+                                    : null,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        _SettingsCard(
+                          title: 'AUDIO LAYERS',
+                          subtitle:
+                              'Separate procedural SFX, ambient stage beds, and pentatonic music.',
+                          child: Column(
+                            children: <Widget>[
+                              SwitchListTile(
+                                key: const Key('settings_sfx_mute_switch'),
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text(
+                                  'Mute SFX & Ambience',
+                                  style: AppTypography.cardTitle,
+                                ),
+                                subtitle: Text(
+                                  'Slosh loops, splashes, footsteps, and world ambience (${(settings.sfxVolume * 100).round()}%).',
+                                  style: AppTypography.label,
+                                ),
+                                value: settings.sfxMuted,
+                                activeThumbColor: AppColors.coralAlert,
+                                onChanged: settings.setSfxMuted,
+                              ),
+                              Slider(
+                                key: const Key('settings_sfx_volume_slider'),
+                                value: settings.sfxVolume,
+                                min: 0.0,
+                                max: 1.0,
+                                onChanged: settings.sfxMuted
+                                    ? null
+                                    : settings.setSfxVolume,
+                              ),
+                              const Divider(color: AppColors.outlineMuted),
+                              SwitchListTile(
+                                key: const Key('settings_music_mute_switch'),
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text(
+                                  'Mute Music',
+                                  style: AppTypography.cardTitle,
+                                ),
+                                subtitle: Text(
+                                  'Pentatonic chapter grooves with auto event ducking (${(settings.musicVolume * 100).round()}%).',
+                                  style: AppTypography.label,
+                                ),
+                                value: settings.musicMuted,
+                                activeThumbColor: AppColors.coralAlert,
+                                onChanged: settings.setMusicMuted,
+                              ),
+                              Slider(
+                                key: const Key('settings_music_volume_slider'),
+                                value: settings.musicVolume,
+                                min: 0.0,
+                                max: 1.0,
+                                onChanged: settings.musicMuted
+                                    ? null
+                                    : settings.setMusicVolume,
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (progress != null) ...<Widget>[
+                          const SizedBox(height: AppSpacing.md),
+                          _SettingsCard(
+                            title: 'DEV UNLOCKS',
+                            child: SwitchListTile(
+                              key: const Key('settings_dev_unlock_switch'),
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text(
+                                'Unlock All Drinks, Cups & Trays',
+                                style: AppTypography.cardTitle,
+                              ),
+                              subtitle: const Text(
+                                'Bypass tip/star gates for instant loadout testing.',
+                                style: AppTypography.label,
+                              ),
+                              value: progress.devUnlockAll,
+                              activeThumbColor: AppColors.chaiGold,
+                              onChanged: (v) => progress.devUnlockAll = v,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: AppSpacing.md),
                         _SettingsCard(
                           title: 'HOLD CALIBRATION',
