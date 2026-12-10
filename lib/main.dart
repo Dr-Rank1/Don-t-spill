@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'audio/audio_service.dart';
 import 'audio/haptics_service.dart';
 import 'core/config.dart';
+import 'core/frame_governor.dart';
 import 'core/local_stats.dart';
 import 'core/save_service.dart';
 import 'core/tilt_source.dart';
@@ -19,7 +20,9 @@ import 'game/player_progress.dart';
 import 'game/player_settings.dart';
 import 'game/replay_progress.dart';
 import 'monetization/ad_service.dart';
+import 'render/liquid_painter.dart';
 import 'ui/calibration_screen.dart';
+import 'ui/dev/perf_overlay.dart';
 import 'ui/game_screen.dart';
 import 'ui/hello_glass_screen.dart';
 import 'ui/splash_screen.dart';
@@ -73,6 +76,9 @@ class DontSpillApp extends StatefulWidget {
     this.adService,
     this.audioService,
     this.hapticsService,
+    this.frameGovernor,
+    this.shaderCache,
+    this.perfOverlayOverride,
     this.autoInitServices = true,
   });
 
@@ -121,6 +127,15 @@ class DontSpillApp extends StatefulWidget {
   /// Optional haptics service override (used in headless tests).
   final HapticsService? hapticsService;
 
+  /// Optional rolling-p95 quality governor override for tests.
+  final FrameGovernor? frameGovernor;
+
+  /// Optional shared liquid shader cache override for tests.
+  final LiquidShaderCache? shaderCache;
+
+  /// Optional override enabling/disabling the `--dart-define=PERF_OVERLAY` HUD.
+  final bool? perfOverlayOverride;
+
   /// Set `false` in unit/widget tests to skip native audio/vibrator plugin probes.
   final bool autoInitServices;
 
@@ -138,6 +153,8 @@ class _DontSpillAppState extends State<DontSpillApp> {
   late final AdService _adService;
   late final AudioService _audio;
   late final HapticsService _haptics;
+  late final FrameGovernor _frameGovernor;
+  late final LiquidShaderCache _sharedShaderCache;
 
   @override
   void initState() {
@@ -153,8 +170,15 @@ class _DontSpillAppState extends State<DontSpillApp> {
         widget.adService ?? AdService(analytics: _localStats);
     _audio = widget.audioService ?? AudioService();
     _haptics = widget.hapticsService ?? HapticsService();
-    _settings.addListener(_syncAudioAndHaptics);
-    _syncAudioAndHaptics();
+    _frameGovernor =
+        widget.frameGovernor ??
+        FrameGovernor(
+          initialTier: _settings.qualityTier,
+          manualOverride: _settings.manualQualityOverride,
+        );
+    _sharedShaderCache = widget.shaderCache ?? LiquidShaderCache();
+    _settings.addListener(_syncAudioHapticsAndGovernor);
+    _syncAudioHapticsAndGovernor();
 
     if (widget.autoInitServices) {
       unawaited(_bootstrapAsync());
@@ -207,16 +231,21 @@ class _DontSpillAppState extends State<DontSpillApp> {
     final isTestBinding = WidgetsBinding.instance.runtimeType
         .toString()
         .contains('Test');
+    // Warm shader pipeline once during Splash before gameplay starts.
+    unawaited(
+      _sharedShaderCache.warmUp(renderOffscreenPass: !isTestBinding),
+    );
     if (isTestBinding) {
       return;
     }
+    _frameGovernor.attach();
     await _haptics.init();
     await _audio.init();
     unawaited(_adService.initializeWithConsent());
-    _syncAudioAndHaptics();
+    _syncAudioHapticsAndGovernor();
   }
 
-  void _syncAudioAndHaptics() {
+  void _syncAudioHapticsAndGovernor() {
     _audio.updateSettings(
       sfxMuted: _settings.sfxMuted,
       musicMuted: _settings.musicMuted,
@@ -227,6 +256,10 @@ class _DontSpillAppState extends State<DontSpillApp> {
       hapticsEnabled: _settings.hapticsEnabled,
       sloshHapticsEnabled: _settings.sloshHapticsEnabled,
       footstepHapticsEnabled: _settings.footstepHapticsEnabled,
+    );
+    _frameGovernor.applySettings(
+      tier: _settings.qualityTier,
+      manualOverride: _settings.manualQualityOverride,
     );
   }
 
@@ -276,7 +309,9 @@ class _DontSpillAppState extends State<DontSpillApp> {
 
   @override
   void dispose() {
-    _settings.removeListener(_syncAudioAndHaptics);
+    _settings.removeListener(_syncAudioHapticsAndGovernor);
+    _frameGovernor.dispose();
+    _sharedShaderCache.dispose();
     unawaited(_saveService.dispose());
     _adService.dispose();
     unawaited(_audio.dispose());
@@ -297,6 +332,8 @@ class _DontSpillAppState extends State<DontSpillApp> {
         ),
         Provider<SaveService>.value(value: _saveService),
         ChangeNotifierProvider<AdService>.value(value: _adService),
+        ChangeNotifierProvider<FrameGovernor>.value(value: _frameGovernor),
+        Provider<LiquidShaderCache>.value(value: _sharedShaderCache),
         Provider<AudioService>.value(value: _audio),
         Provider<HapticsService>.value(value: _haptics),
         Provider<TiltSource Function()?>.value(
@@ -316,6 +353,10 @@ class _DontSpillAppState extends State<DontSpillApp> {
         title: AppConfig.appTitle,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.build(),
+        builder: (context, child) => PerfOverlay(
+          enabledOverride: widget.perfOverlayOverride,
+          child: child ?? const SizedBox.shrink(),
+        ),
         home: widget.entryMode == AppEntryMode.homeDirect
             ? const HelloGlassScreen()
             : SplashScreen(

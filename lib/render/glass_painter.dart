@@ -133,6 +133,23 @@ class GlassPainter {
   /// Creates a reusable glass vessel painter.
   const GlassPainter();
 
+  static final Map<int, GlassGeometry> _geometryCache = <int, GlassGeometry>{};
+
+  static final Paint _shadowPaint = Paint()
+    ..color = AppColors.ink.withValues(alpha: 0.12)
+    ..style = PaintingStyle.fill;
+  static final Paint _fillScratch = Paint()..style = PaintingStyle.fill;
+  static final Paint _strokeScratch = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  static final Paint _strokeButtPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.butt
+    ..strokeJoin = StrokeJoin.miter;
+  static final Path _handleScratchPath = Path()..fillType = PathFillType.evenOdd;
+  static final Path _sleeveScratchPath = Path();
+
   /// Computes [GlassGeometry] fitting comfortably inside [canvasSize].
   static GlassGeometry buildGeometry({
     required Size canvasSize,
@@ -155,21 +172,49 @@ class GlassPainter {
     );
   }
 
+  /// Cached variant of [buildGeometry] avoiding per-frame [Path] allocation.
+  static GlassGeometry buildGeometryCached({
+    required Size canvasSize,
+    required GlassShape shape,
+    double heightOccupancy = 0.56,
+    double trayPaddingPx = 26.0,
+  }) {
+    final key = Object.hash(
+      canvasSize.width.roundToDouble(),
+      canvasSize.height.roundToDouble(),
+      shape,
+      heightOccupancy,
+      trayPaddingPx,
+    );
+    final cached = _geometryCache[key];
+    if (cached != null) {
+      return cached;
+    }
+    if (_geometryCache.length >= 24) {
+      _geometryCache.clear();
+    }
+    final built = buildGeometry(
+      canvasSize: canvasSize,
+      shape: shape,
+      heightOccupancy: heightOccupancy,
+      trayPaddingPx: trayPaddingPx,
+    );
+    _geometryCache[key] = built;
+    return built;
+  }
+
   /// Draws soft ground shadow directly under the tilted tray pivot.
   void paintGroundShadow(
     Canvas canvas,
     Offset trayPivot,
     GlassGeometry geometry,
   ) {
-    final shadowPaint = Paint()
-      ..color = AppColors.ink.withValues(alpha: 0.12)
-      ..style = PaintingStyle.fill;
     final shadowRect = Rect.fromCenter(
       center: Offset(trayPivot.dx, trayPivot.dy + 14.0),
       width: geometry.trayHalfWidthPx * 1.9,
       height: 14.0,
     );
-    canvas.drawOval(shadowRect, shadowPaint);
+    canvas.drawOval(shadowRect, _shadowPaint);
   }
 
   /// Pass 1: Draws tray base (when [paintTray] is true), mug handle back, and vessel back wall.
@@ -194,28 +239,23 @@ class GlassPainter {
       GlassShape.paperCup => const Color(0xFFF8F1E3),
       GlassShape.tumbler || GlassShape.tallGlass => const Color(0xFFEAF7FA),
     };
-    final wallPaint = Paint()
-      ..color = wallColor
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(geometry.outerBodyPath, wallPaint);
+    _fillScratch.color = wallColor;
+    canvas.drawPath(geometry.outerBodyPath, _fillScratch);
 
     // Recessed back interior tone so translucent drinks show depth.
-    final backInteriorColor = spec.isOpaqueWall
+    _fillScratch.color = spec.isOpaqueWall
         ? const Color(0xFFEBDCC4)
         : const Color(0xB8FFFFFF);
-    final backPaint = Paint()
-      ..color = backInteriorColor
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(geometry.interiorClipPath, backPaint);
+    canvas.drawPath(geometry.interiorClipPath, _fillScratch);
 
     // Subtle internal 85% / 50% glass etch lines on transparent vessels.
     if (!spec.isOpaqueWall) {
-      final etchPaint = Paint()
+      _strokeButtPaint
         ..color = AppColors.outlineMuted.withValues(alpha: 0.65)
         ..strokeWidth = 1.4;
       final y85 = bounds.bottom - bounds.height * 0.85;
       final w85 = geometry.interiorWidthAtYNorm(0.85) * 0.36;
-      canvas.drawLine(Offset(-w85, y85), Offset(w85, y85), etchPaint);
+      canvas.drawLine(Offset(-w85, y85), Offset(w85, y85), _strokeButtPaint);
     }
 
     if (paintTray) {
@@ -241,37 +281,31 @@ class GlassPainter {
       Rect.fromLTRB(-halfWidthPx, -4.0, halfWidthPx, 10.0),
       const Radius.circular(7.0),
     );
-    final trayFill = Paint()
-      ..color = isCaution ? AppColors.coralAlert : Color(tray.colorArgb)
-      ..style = PaintingStyle.fill;
-    final trayStroke = Paint()
-      ..color = AppColors.ink
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.5;
-    canvas.drawRRect(trayRect, trayFill);
+    _fillScratch.color = isCaution ? AppColors.coralAlert : Color(tray.colorArgb);
+    canvas.drawRRect(trayRect, _fillScratch);
 
     if (tray.hasGripPattern && !isCaution) {
-      final gripPaint = Paint()
-        ..color = Color(tray.accentArgb)
-        ..style = PaintingStyle.fill;
+      _fillScratch.color = Color(tray.accentArgb);
       for (var gx = -halfWidthPx + 12.0; gx <= halfWidthPx - 12.0; gx += 12.0) {
-        canvas.drawCircle(Offset(gx, 3.0), 1.9, gripPaint);
+        canvas.drawCircle(Offset(gx, 3.0), 1.9, _fillScratch);
       }
     }
 
     if (tray.hasOrnateRim && !isCaution) {
-      final brassTrim = Paint()
+      _strokeScratch
         ..color = Color(tray.accentArgb)
-        ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0;
       canvas.drawLine(
         Offset(-halfWidthPx + 6.0, -1.0),
         Offset(halfWidthPx - 6.0, -1.0),
-        brassTrim,
+        _strokeScratch,
       );
     }
 
-    canvas.drawRRect(trayRect, trayStroke);
+    _strokeScratch
+      ..color = AppColors.ink
+      ..strokeWidth = 3.5;
+    canvas.drawRRect(trayRect, _strokeScratch);
 
     if (tray.hasDuckProp) {
       _paintRubberDuckProp(
@@ -302,78 +336,65 @@ class GlassPainter {
     // Inner glass wall specular & thickness highlights (translucent vessels).
     if (!spec.isOpaqueWall) {
       // Soft right-side inner thickness shadow.
-      final rightInnerShadow = Paint()
+      _strokeScratch
         ..color = AppColors.ink.withValues(alpha: 0.07)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5.0
-        ..strokeCap = StrokeCap.round;
+        ..strokeWidth = 5.0;
       canvas.drawLine(
         Offset(geometry.topHalfWidthPx - 5.0, bounds.top + 12.0),
         Offset(geometry.bottomHalfWidthPx - 5.0, bounds.bottom - 12.0),
-        rightInnerShadow,
+        _strokeScratch,
       );
 
       // Bold sunlit specular reflection on left wall.
-      final leftHighlight = Paint()
+      _strokeScratch
         ..color = AppColors.cardWhite.withValues(alpha: 0.65)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.5
-        ..strokeCap = StrokeCap.round;
+        ..strokeWidth = 4.5;
       canvas.drawLine(
         Offset(-geometry.topHalfWidthPx * 0.72, bounds.top + 16.0),
         Offset(-geometry.bottomHalfWidthPx * 0.68, bounds.bottom - 18.0),
-        leftHighlight,
+        _strokeScratch,
       );
 
       // Secondary slim reflection streak on right.
-      final rightHighlight = Paint()
+      _strokeScratch
         ..color = AppColors.cardWhite.withValues(alpha: 0.35)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2
-        ..strokeCap = StrokeCap.round;
+        ..strokeWidth = 2.2;
       canvas.drawLine(
         Offset(geometry.topHalfWidthPx * 0.78, bounds.top + 24.0),
         Offset(geometry.bottomHalfWidthPx * 0.74, bounds.bottom - 28.0),
-        rightHighlight,
+        _strokeScratch,
       );
     } else if (spec.shape == GlassShape.mug || spec.shape == GlassShape.wideBowl) {
       // Ceramic highlight band on left side of mug / wide bowl.
-      final mugGloss = Paint()
+      _strokeScratch
         ..color = AppColors.cardWhite.withValues(alpha: 0.55)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5.5
-        ..strokeCap = StrokeCap.round;
+        ..strokeWidth = 5.5;
       canvas.drawLine(
         Offset(-geometry.topHalfWidthPx * 0.72, bounds.top + 14.0),
         Offset(-geometry.bottomHalfWidthPx * 0.72, bounds.bottom - 16.0),
-        mugGloss,
+        _strokeScratch,
       );
       if (spec.shape == GlassShape.wideBowl) {
-        final bowlStripe = Paint()
+        _strokeScratch
           ..color = AppColors.coastalTeal.withValues(alpha: 0.85)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.2
-          ..strokeCap = StrokeCap.round;
+          ..strokeWidth = 3.2;
         canvas.drawLine(
           Offset(-geometry.topHalfWidthPx - 1.0, bounds.top + 9.0),
           Offset(geometry.topHalfWidthPx + 1.0, bounds.top + 9.0),
-          bowlStripe,
+          _strokeScratch,
         );
       }
     }
 
     // Thick soft warm-espresso outer outline.
-    final outlinePaint = Paint()
+    _strokeScratch
       ..color = AppColors.ink
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = wall >= 5.5 ? 4.2 : 3.6
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round;
-    canvas.drawPath(geometry.outerBodyPath, outlinePaint);
+      ..strokeWidth = wall >= 5.5 ? 4.2 : 3.6;
+    canvas.drawPath(geometry.outerBodyPath, _strokeScratch);
 
     // Snap-on takeaway dome lid (`Lidded Paper Cup`), rolled lip, or rim sheen.
     if (spec.hasLid) {
-      _paintTakeawayLid(canvas, geometry, bounds, wall, outlinePaint);
+      _paintTakeawayLid(canvas, geometry, bounds, wall);
     } else if (spec.hasRolledRim) {
       final rimLip = RRect.fromRectAndRadius(
         Rect.fromLTRB(
@@ -384,18 +405,20 @@ class GlassPainter {
         ),
         const Radius.circular(5.0),
       );
-      canvas.drawRRect(rimLip, Paint()..color = AppColors.cardWhite);
-      canvas.drawRRect(rimLip, outlinePaint..strokeWidth = 3.2);
+      _fillScratch.color = AppColors.cardWhite;
+      canvas.drawRRect(rimLip, _fillScratch);
+      _strokeScratch
+        ..color = AppColors.ink
+        ..strokeWidth = 3.2;
+      canvas.drawRRect(rimLip, _strokeScratch);
     } else {
-      final rimHighlight = Paint()
+      _strokeScratch
         ..color = AppColors.cardWhite.withValues(alpha: 0.85)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.6
-        ..strokeCap = StrokeCap.round;
+        ..strokeWidth = 2.6;
       canvas.drawLine(
         Offset(-geometry.topHalfWidthPx + 4.0, bounds.top + 3.5),
         Offset(geometry.topHalfWidthPx - 4.0, bounds.top + 3.5),
-        rimHighlight,
+        _strokeScratch,
       );
     }
 
@@ -407,19 +430,12 @@ class GlassPainter {
         geometry.topHalfWidthPx + wall * 0.7,
         bounds.top + 12.0,
       );
-      canvas.drawCircle(
-        beadCenter,
-        4.2,
-        Paint()..color = dripColor.withValues(alpha: 0.95),
-      );
-      canvas.drawCircle(
-        beadCenter,
-        4.2,
-        Paint()
-          ..color = AppColors.ink
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6,
-      );
+      _fillScratch.color = dripColor.withValues(alpha: 0.95);
+      canvas.drawCircle(beadCenter, 4.2, _fillScratch);
+      _strokeScratch
+        ..color = AppColors.ink
+        ..strokeWidth = 1.6;
+      canvas.drawCircle(beadCenter, 4.2, _strokeScratch);
     }
   }
 
@@ -440,26 +456,20 @@ class GlassPainter {
       const Radius.circular(8.0),
     );
 
-    final handlePath = Path()
+    _handleScratchPath
+      ..reset()
       ..fillType = PathFillType.evenOdd
       ..addRRect(handleLoop)
       ..addRRect(innerHole);
 
-    canvas.drawPath(handlePath, Paint()..color = const Color(0xFFF6ECDC));
-    canvas.drawRRect(
-      handleLoop,
-      Paint()
-        ..color = AppColors.ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.8,
-    );
-    canvas.drawRRect(
-      innerHole,
-      Paint()
-        ..color = AppColors.ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.0,
-    );
+    _fillScratch.color = const Color(0xFFF6ECDC);
+    canvas.drawPath(_handleScratchPath, _fillScratch);
+    _strokeButtPaint
+      ..color = AppColors.ink
+      ..strokeWidth = 3.8;
+    canvas.drawRRect(handleLoop, _strokeButtPaint);
+    _strokeButtPaint.strokeWidth = 3.0;
+    canvas.drawRRect(innerHole, _strokeButtPaint);
   }
 
   void _paintPaperCupSleeve(
@@ -474,38 +484,27 @@ class GlassPainter {
     final wTop = geometry.interiorWidthAtYNorm(topFrac) * 0.5 + 3.5;
     final wBot = geometry.interiorWidthAtYNorm(botFrac) * 0.5 + 3.5;
 
-    final sleevePath = Path()
+    _sleeveScratchPath
+      ..reset()
       ..moveTo(-wTop, yTop)
       ..lineTo(wTop, yTop)
       ..lineTo(wBot, yBot)
       ..lineTo(-wBot, yBot)
       ..close();
 
-    canvas.drawPath(sleevePath, Paint()..color = const Color(0xFFD99B58));
-    canvas.drawPath(
-      sleevePath,
-      Paint()
-        ..color = AppColors.ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.6
-        ..strokeJoin = StrokeJoin.round,
-    );
+    _fillScratch.color = const Color(0xFFD99B58);
+    canvas.drawPath(_sleeveScratchPath, _fillScratch);
+    _strokeScratch
+      ..color = AppColors.ink
+      ..strokeWidth = 2.6;
+    canvas.drawPath(_sleeveScratchPath, _strokeScratch);
 
     // Simple emblem circle on sleeve (clean daylight style).
     final centerY = (yTop + yBot) * 0.5;
-    canvas.drawCircle(
-      Offset(0.0, centerY),
-      9.0,
-      Paint()..color = AppColors.coastalTeal,
-    );
-    canvas.drawCircle(
-      Offset(0.0, centerY),
-      9.0,
-      Paint()
-        ..color = AppColors.ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0,
-    );
+    _fillScratch.color = AppColors.coastalTeal;
+    canvas.drawCircle(Offset(0.0, centerY), 9.0, _fillScratch);
+    _strokeScratch.strokeWidth = 2.0;
+    canvas.drawCircle(Offset(0.0, centerY), 9.0, _strokeScratch);
   }
 
   void _paintTakeawayLid(
@@ -513,14 +512,7 @@ class GlassPainter {
     GlassGeometry geometry,
     Rect bounds,
     double wall,
-    Paint outlinePaint,
   ) {
-    final lidStroke = Paint()
-      ..color = AppColors.ink
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.0
-      ..strokeJoin = StrokeJoin.round;
-
     final collar = RRect.fromRectAndRadius(
       Rect.fromLTRB(
         -geometry.topHalfWidthPx - wall - 4.0,
@@ -540,18 +532,24 @@ class GlassPainter {
       topLeft: const Radius.circular(7.0),
       topRight: const Radius.circular(7.0),
     );
-    canvas.drawRRect(dome, Paint()..color = const Color(0xFFFDF8EE));
-    canvas.drawRRect(dome, lidStroke);
-    canvas.drawRRect(collar, Paint()..color = Colors.white);
-    canvas.drawRRect(collar, lidStroke);
+    _fillScratch.color = const Color(0xFFFDF8EE);
+    canvas.drawRRect(dome, _fillScratch);
+    _strokeScratch
+      ..color = AppColors.ink
+      ..strokeWidth = 3.0;
+    canvas.drawRRect(dome, _strokeScratch);
+    _fillScratch.color = Colors.white;
+    canvas.drawRRect(collar, _fillScratch);
+    canvas.drawRRect(collar, _strokeScratch);
 
     // Small raised sip spout on right side of lid.
+    _fillScratch.color = AppColors.ink;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(geometry.topHalfWidthPx * 0.42, bounds.top - 18.0, 9.0, 4.0),
         const Radius.circular(2.0),
       ),
-      Paint()..color = AppColors.ink,
+      _fillScratch,
     );
   }
 
@@ -560,26 +558,26 @@ class GlassPainter {
     canvas.translate(baseCenter.dx, baseCenter.dy);
     canvas.scale(scale);
 
-    final yellow = Paint()..color = const Color(0xFFFFD83B);
-    final orange = Paint()..color = AppColors.coralAlert;
-    final stroke = Paint()
+    _strokeScratch
       ..color = AppColors.ink
-      ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0;
 
     // Plump oval duck body perched on tray rim.
     final body = Rect.fromCenter(center: const Offset(0.0, -5.5), width: 15.0, height: 11.0);
-    canvas.drawOval(body, yellow);
-    canvas.drawOval(body, stroke);
+    _fillScratch.color = const Color(0xFFFFD83B);
+    canvas.drawOval(body, _fillScratch);
+    canvas.drawOval(body, _strokeScratch);
 
     // Duck head + orange bill + bright ink eye.
     const headCenter = Offset(3.5, -13.0);
-    canvas.drawCircle(headCenter, 5.2, yellow);
-    canvas.drawCircle(headCenter, 5.2, stroke);
+    canvas.drawCircle(headCenter, 5.2, _fillScratch);
+    canvas.drawCircle(headCenter, 5.2, _strokeScratch);
     final bill = Rect.fromCenter(center: const Offset(9.0, -12.5), width: 5.5, height: 3.0);
-    canvas.drawOval(bill, orange);
-    canvas.drawOval(bill, stroke);
-    canvas.drawCircle(const Offset(5.0, -14.0), 1.2, Paint()..color = AppColors.ink);
+    _fillScratch.color = AppColors.coralAlert;
+    canvas.drawOval(bill, _fillScratch);
+    canvas.drawOval(bill, _strokeScratch);
+    _fillScratch.color = AppColors.ink;
+    canvas.drawCircle(const Offset(5.0, -14.0), 1.2, _fillScratch);
 
     canvas.restore();
   }
@@ -642,7 +640,7 @@ class DrinkScenePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final geometry = GlassPainter.buildGeometry(
+    final geometry = GlassPainter.buildGeometryCached(
       canvasSize: size,
       shape: shape,
       heightOccupancy: 0.54,
@@ -786,6 +784,13 @@ class GlassOutlinePainter extends CustomPainter {
   /// Controller providing interpolated roll and pitch angles.
   final HelloGlassController controller;
 
+  final Paint _fillScratch = Paint()..style = PaintingStyle.fill;
+  final Paint _strokeScratch = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  final Path _glassScratchPath = Path();
+
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width * 0.5, size.height * 0.54);
@@ -802,15 +807,11 @@ class GlassOutlinePainter extends CustomPainter {
   }
 
   void _paintBackdropHalo(Canvas canvas, Offset center, double unit) {
-    final haloPaint = Paint()
-      ..color = AppColors.warmSand.withValues(alpha: 0.7)
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, unit * 0.41, haloPaint);
+    _fillScratch.color = AppColors.warmSand.withValues(alpha: 0.7);
+    canvas.drawCircle(center, unit * 0.41, _fillScratch);
 
-    final innerHaloPaint = Paint()
-      ..color = AppColors.cardWhite.withValues(alpha: 0.72)
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, unit * 0.31, innerHaloPaint);
+    _fillScratch.color = AppColors.cardWhite.withValues(alpha: 0.72);
+    canvas.drawCircle(center, unit * 0.31, _fillScratch);
   }
 
   void _paintProtractorArc(
@@ -823,11 +824,9 @@ class GlassOutlinePainter extends CustomPainter {
     final radius = unit * 0.39;
     final arcRect = Rect.fromCircle(center: center, radius: radius);
 
-    final trackPaint = Paint()
+    _strokeScratch
       ..color = AppColors.outlineMuted
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 6.0
-      ..strokeCap = StrokeCap.round;
+      ..strokeWidth = 6.0;
 
     const maxSweep = 0.72;
     canvas.drawArc(
@@ -835,23 +834,16 @@ class GlassOutlinePainter extends CustomPainter {
       -math.pi / 2 - maxSweep,
       maxSweep * 2,
       false,
-      trackPaint,
+      _strokeScratch,
     );
 
     if (rollRad.abs() > 0.005) {
-      final activePaint = Paint()
+      _strokeScratch
         ..color = isCaution ? AppColors.coralAlert : AppColors.coastalTeal
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 7.0
-        ..strokeCap = StrokeCap.round;
+        ..strokeWidth = 7.0;
       final clampedSweep = rollRad.clamp(-maxSweep, maxSweep);
-      canvas.drawArc(arcRect, -math.pi / 2, clampedSweep, false, activePaint);
+      canvas.drawArc(arcRect, -math.pi / 2, clampedSweep, false, _strokeScratch);
     }
-
-    final tickPaint = Paint()
-      ..color = AppColors.inkMuted
-      ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.round;
 
     for (var i = -3; i <= 3; i++) {
       final angle = -math.pi / 2 + (i / 3.0) * maxSweep;
@@ -863,17 +855,17 @@ class GlassOutlinePainter extends CustomPainter {
         center.dx + math.cos(angle) * (radius - (i == 0 ? 10.0 : 5.0)),
         center.dy + math.sin(angle) * (radius - (i == 0 ? 10.0 : 5.0)),
       );
-      tickPaint.color = i == 0 ? AppColors.coastalTeal : AppColors.inkMuted;
-      tickPaint.strokeWidth = i == 0 ? 3.5 : 2.0;
-      canvas.drawLine(inner, outer, tickPaint);
+      _strokeScratch
+        ..color = i == 0 ? AppColors.coastalTeal : AppColors.inkMuted
+        ..strokeWidth = i == 0 ? 3.5 : 2.0;
+      canvas.drawLine(inner, outer, _strokeScratch);
     }
   }
 
   void _paintHorizonGuide(Canvas canvas, Size size, Offset center) {
-    final guidePaint = Paint()
+    _strokeScratch
       ..color = AppColors.outlineMuted
-      ..strokeWidth = GlassPreviewConfig.guideStrokeWidth
-      ..strokeCap = StrokeCap.round;
+      ..strokeWidth = GlassPreviewConfig.guideStrokeWidth;
 
     final span = size.width * 0.38;
     const dashWidth = 8.0;
@@ -885,7 +877,7 @@ class GlassOutlinePainter extends CustomPainter {
       canvas.drawLine(
         Offset(x, center.dy + 78),
         Offset(segmentEnd, center.dy + 78),
-        guidePaint,
+        _strokeScratch,
       );
       x += dashWidth + dashGap;
     }
@@ -918,20 +910,19 @@ class GlassOutlinePainter extends CustomPainter {
 
     final glassTopY = -glassHeight - 10.0;
     const glassBottomY = -10.0;
-    final glassPath = Path()
+    _glassScratchPath
+      ..reset()
       ..moveTo(-topHalfWidth, glassTopY)
       ..lineTo(topHalfWidth, glassTopY)
       ..lineTo(bottomHalfWidth, glassBottomY)
       ..lineTo(-bottomHalfWidth, glassBottomY)
       ..close();
 
-    final glassFillPaint = Paint()
-      ..color = AppColors.cardWhite.withValues(alpha: 0.78)
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(glassPath, glassFillPaint);
+    _fillScratch.color = AppColors.cardWhite.withValues(alpha: 0.78);
+    canvas.drawPath(_glassScratchPath, _fillScratch);
 
     canvas.save();
-    canvas.clipPath(glassPath);
+    canvas.clipPath(_glassScratchPath);
     final liquidSurfaceY =
         glassBottomY - glassHeight * GlassPreviewConfig.previewFillFraction;
     canvas.save();
@@ -944,72 +935,60 @@ class GlassOutlinePainter extends CustomPainter {
       unit * 0.4,
       glassHeight * 1.4,
     );
-    final liquidFillPaint = Paint()
-      ..color = isCaution
-          ? AppColors.coralAlert.withValues(alpha: 0.38)
-          : AppColors.chaiGold.withValues(alpha: 0.42)
-      ..style = PaintingStyle.fill;
-    canvas.drawRect(liquidRect, liquidFillPaint);
+    _fillScratch.color = isCaution
+        ? AppColors.coralAlert.withValues(alpha: 0.38)
+        : AppColors.chaiGold.withValues(alpha: 0.42);
+    canvas.drawRect(liquidRect, _fillScratch);
 
-    final meniscusPaint = Paint()
+    _strokeScratch
       ..color = isCaution ? AppColors.coralAlert : AppColors.chaiGoldDark
-      ..strokeWidth = 3.0
-      ..strokeCap = StrokeCap.round;
+      ..strokeWidth = 3.0;
     canvas.drawLine(
       Offset(-unit * 0.4, 0),
       Offset(unit * 0.4, 0),
-      meniscusPaint,
+      _strokeScratch,
     );
     canvas.restore();
     canvas.restore();
 
-    final outlinePaint = Paint()
+    _strokeScratch
       ..color = AppColors.ink
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = GlassPreviewConfig.outlineWidth
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round;
-    canvas.drawPath(glassPath, outlinePaint);
+      ..strokeWidth = GlassPreviewConfig.outlineWidth;
+    canvas.drawPath(_glassScratchPath, _strokeScratch);
 
-    final rimPaint = Paint()
+    _strokeScratch
       ..color = isCaution ? AppColors.coralAlert : AppColors.coastalTeal
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.0
-      ..strokeCap = StrokeCap.round;
+      ..strokeWidth = 3.0;
     canvas.drawLine(
       Offset(-topHalfWidth + 6, glassTopY + 7),
       Offset(topHalfWidth - 6, glassTopY + 7),
-      rimPaint,
+      _strokeScratch,
     );
 
-    final streakPaint = Paint()
+    _strokeScratch
       ..color = AppColors.cardWhite
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.0
-      ..strokeCap = StrokeCap.round;
+      ..strokeWidth = 4.0;
     canvas.drawLine(
       Offset(-topHalfWidth * 0.68, glassTopY + 22),
       Offset(-bottomHalfWidth * 0.62, glassBottomY - 18),
-      streakPaint,
+      _strokeScratch,
     );
 
     final trayRect = RRect.fromRectAndRadius(
       Rect.fromLTRB(-trayHalfWidth, -10.0, trayHalfWidth, 8.0),
       const Radius.circular(9.0),
     );
-    final trayFillPaint = Paint()
-      ..color = isCaution ? AppColors.coralAlert : AppColors.coastalTeal
-      ..style = PaintingStyle.fill;
-    canvas.drawRRect(trayRect, trayFillPaint);
-    canvas.drawRRect(trayRect, outlinePaint);
+    _fillScratch.color = isCaution ? AppColors.coralAlert : AppColors.coastalTeal;
+    canvas.drawRRect(trayRect, _fillScratch);
+    _strokeScratch
+      ..color = AppColors.ink
+      ..strokeWidth = GlassPreviewConfig.outlineWidth;
+    canvas.drawRRect(trayRect, _strokeScratch);
 
-    final hubFill = Paint()..color = AppColors.chaiGold;
-    canvas.drawCircle(const Offset(0, -1), 5.0, hubFill);
-    canvas.drawCircle(
-      const Offset(0, -1),
-      5.0,
-      outlinePaint..strokeWidth = 2.5,
-    );
+    _fillScratch.color = AppColors.chaiGold;
+    canvas.drawCircle(const Offset(0, -1), 5.0, _fillScratch);
+    _strokeScratch.strokeWidth = 2.5;
+    canvas.drawCircle(const Offset(0, -1), 5.0, _strokeScratch);
 
     canvas.restore();
   }
@@ -1025,26 +1004,24 @@ class GlassOutlinePainter extends CustomPainter {
     final gaugeBottom = center.dy + unit * 0.14;
     final gaugeMid = (gaugeTop + gaugeBottom) * 0.5;
 
-    final trackPaint = Paint()
+    _strokeScratch
       ..color = AppColors.outlineMuted
-      ..strokeWidth = 5.0
-      ..strokeCap = StrokeCap.round;
+      ..strokeWidth = 5.0;
     canvas.drawLine(
       Offset(gaugeX, gaugeTop),
       Offset(gaugeX, gaugeBottom),
-      trackPaint,
+      _strokeScratch,
     );
 
     final normPitch = (pitchRad / TiltConfig.maxDebugPitchRad).clamp(-1.0, 1.0);
     final dotY = gaugeMid - normPitch * ((gaugeBottom - gaugeTop) * 0.5);
 
-    final dotPaint = Paint()..color = AppColors.chaiGold;
-    final dotStroke = Paint()
+    _fillScratch.color = AppColors.chaiGold;
+    _strokeScratch
       ..color = AppColors.ink
-      ..style = PaintingStyle.stroke
       ..strokeWidth = 2.5;
-    canvas.drawCircle(Offset(gaugeX, dotY), 7.0, dotPaint);
-    canvas.drawCircle(Offset(gaugeX, dotY), 7.0, dotStroke);
+    canvas.drawCircle(Offset(gaugeX, dotY), 7.0, _fillScratch);
+    canvas.drawCircle(Offset(gaugeX, dotY), 7.0, _strokeScratch);
   }
 
   @override

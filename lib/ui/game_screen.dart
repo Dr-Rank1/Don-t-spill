@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../audio/audio_service.dart';
 import '../audio/haptics_service.dart';
 import '../core/config.dart';
+import '../core/frame_governor.dart';
 import '../core/local_stats.dart';
 import '../core/save_service.dart';
 import '../core/tilt_source.dart';
@@ -26,6 +27,7 @@ import '../render/customer_painter.dart';
 import '../render/hazard_painter.dart';
 import '../render/hud_painters.dart';
 import '../render/juice_overlay_painter.dart';
+import '../render/liquid_painter.dart';
 import '../render/stage_painter.dart';
 import '../sim/character_state.dart';
 import '../sim/perk_spec.dart';
@@ -107,7 +109,7 @@ class GameScreen extends StatefulWidget {
   State<GameScreen> createState() => _GameScreenState();
 }
 
-class _GameScreenState extends State<GameScreen> {
+class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   final FocusNode _focusNode = FocusNode(debugLabel: 'PlayGameKeys');
 
   List<LevelSpec> _levels = const <LevelSpec>[];
@@ -137,7 +139,20 @@ class _GameScreenState extends State<GameScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initDataSyncOrAsync();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      // Auto-pause mid-level so backgrounding/calls never cause unfair spills
+      // and app resumes paused cleanly.
+      _runner?.pause();
+    }
   }
 
   void _initDataSyncOrAsync() {
@@ -226,7 +241,8 @@ class _GameScreenState extends State<GameScreen> {
             level: spec,
             world: world,
             tiltSource: resolvedTiltFactory?.call(),
-            initialQualityTier: settings.qualityTier,
+            initialQualityTier:
+                context.read<FrameGovernor?>()?.activeTier ?? settings.qualityTier,
             initialCalibration: settings.calibration,
             initialAssist: settings.assist,
             drinkOverride: drinkOverride,
@@ -239,6 +255,8 @@ class _GameScreenState extends State<GameScreen> {
             isMarathon: widget.isMarathonMode,
             marathonSeed: widget.marathonSeed,
             analytics: context.read<LocalStats?>(),
+            shaderCache: context.read<LiquidShaderCache?>(),
+            frameGovernor: context.read<FrameGovernor?>(),
           );
       if (!_timingsRegistered) {
         SchedulerBinding.instance.addTimingsCallback(_onFrameTimings);
@@ -430,6 +448,7 @@ class _GameScreenState extends State<GameScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_timingsRegistered) {
       SchedulerBinding.instance.removeTimingsCallback(_onFrameTimings);
       _timingsRegistered = false;
@@ -442,6 +461,7 @@ class _GameScreenState extends State<GameScreen> {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<PlayerSettings>();
+    final governor = context.watch<FrameGovernor?>();
     final progress = context.watch<PlayerProgress?>();
     final strings = settings.strings;
     final runner = _runner;
@@ -449,7 +469,7 @@ class _GameScreenState extends State<GameScreen> {
       runner.updatePlayerSettings(
         calibration: settings.calibration,
         assist: settings.assist,
-        qualityTier: settings.qualityTier,
+        qualityTier: governor?.activeTier ?? settings.qualityTier,
       );
     }
 
@@ -511,20 +531,28 @@ class _GameScreenState extends State<GameScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
-                          _TopGameHeader(
-                            runner: runner,
-                            progress: progress,
-                            strings: strings,
-                            relayPlayerLabel: widget.relayPlayerLabel,
-                            onBack: () => Navigator.of(context).maybePop(),
-                          ),
-                          const SizedBox(height: 2),
-                          _LevelSelectorStrip(
-                            levels: _levels,
-                            activeId: runner.level.id,
-                            onSelect: _selectCampaignLevel,
-                            onEndless: _startEndless,
-                            onDaily: _startDaily,
+                          RepaintBoundary(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                _TopGameHeader(
+                                  runner: runner,
+                                  progress: progress,
+                                  strings: strings,
+                                  relayPlayerLabel: widget.relayPlayerLabel,
+                                  onBack: () => Navigator.of(context).maybePop(),
+                                ),
+                                const SizedBox(height: 2),
+                                _LevelSelectorStrip(
+                                  levels: _levels,
+                                  activeId: runner.level.id,
+                                  onSelect: _selectCampaignLevel,
+                                  onEndless: _startEndless,
+                                  onDaily: _startDaily,
+                                ),
+                              ],
+                            ),
                           ),
                           const SizedBox(height: 4),
                           // Upper ~58-60%: Scenic stage + Left Vertical Vial + Coach Marks.
@@ -572,17 +600,19 @@ class _GameScreenState extends State<GameScreen> {
                           ),
                           const SizedBox(height: 4),
                           // Bottom 40% one-handed thumb deck.
-                          _BottomPlayHud(
-                            runner: runner,
-                            strings: strings,
-                            showLoadoutCard: _showLoadoutCard,
-                            leftHandMirror: settings.assist.leftHandMirror,
-                            onToggleLoadout: () {
-                              context.read<AudioService?>()?.playUiPop();
-                              setState(() {
-                                _showLoadoutCard = !_showLoadoutCard;
-                              });
-                            },
+                          RepaintBoundary(
+                            child: _BottomPlayHud(
+                              runner: runner,
+                              strings: strings,
+                              showLoadoutCard: _showLoadoutCard,
+                              leftHandMirror: settings.assist.leftHandMirror,
+                              onToggleLoadout: () {
+                                context.read<AudioService?>()?.playUiPop();
+                                setState(() {
+                                  _showLoadoutCard = !_showLoadoutCard;
+                                });
+                              },
+                            ),
                           ),
                         ],
                       ),
@@ -823,17 +853,21 @@ class _PlayStageArea extends StatelessWidget {
               foregroundPainter: foregroundPainter,
             ),
           ),
-          CustomPaint(
-            painter: HazardTelegraphPainter(
-              telegraphs: runner.visibleTelegraphs,
-              timeSeconds: runner.timeSeconds,
+          RepaintBoundary(
+            child: CustomPaint(
+              painter: HazardTelegraphPainter(
+                telegraphs: runner.visibleTelegraphs,
+                timeSeconds: runner.timeSeconds,
+              ),
             ),
           ),
-          IgnorePointer(
-            child: CustomPaint(
-              painter: JuiceOverlayPainter(
-                vignetteAlpha: juice.vignetteAlpha,
-                captions: juice.captions,
+          RepaintBoundary(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: JuiceOverlayPainter(
+                  vignetteAlpha: juice.vignetteAlpha,
+                  captions: juice.captions,
+                ),
               ),
             ),
           ),
@@ -925,9 +959,10 @@ class _PlayStageArea extends StatelessWidget {
             left: AppSpacing.sm,
             top: 52,
             bottom: 24,
-            child: Semantics(
-              label: 'Liquid remaining vial $remainingPct percent',
-              child: Column(
+            child: RepaintBoundary(
+              child: Semantics(
+                label: 'Liquid remaining vial $remainingPct percent',
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   Expanded(
@@ -1001,6 +1036,7 @@ class _PlayStageArea extends StatelessWidget {
                 ],
               ),
             ),
+          ),
           ),
 
           // Interactive coach marks on Tutorial Levels 1-3 (skippable, non-blocking).
@@ -1299,13 +1335,13 @@ class _ScoringResultOverlayState extends State<_ScoringResultOverlay>
                           Text(
                             [
                               if (score.specialOrderMatched)
-                                'SPECIAL ORDER +20%!',
-                              if (score.isZeroSpill) 'ZERO SPILL BONUS!',
+                                '★ SPECIAL ORDER +20%!',
+                              if (score.isZeroSpill) '✓ ZERO SPILL BONUS!',
                               if (score.coasterAbsorbedFraction > 0.0)
-                                'COASTER SAVED ${(score.coasterAbsorbedFraction * 100).toStringAsFixed(1)}%!',
-                              if (score.droppedCherry) 'Cherry Lost (-8%)',
+                                '✓ COASTER SAVED ${(score.coasterAbsorbedFraction * 100).toStringAsFixed(1)}%!',
+                              if (score.droppedCherry) '! Cherry Lost (-8%)',
                               if (score.sneakySipCount > 0)
-                                'Sneaky Sips: ${score.sneakySipCount}',
+                                '! Sneaky Sips: ${score.sneakySipCount}',
                             ].join('  •  '),
                             style: AppTypography.label.copyWith(
                               color:

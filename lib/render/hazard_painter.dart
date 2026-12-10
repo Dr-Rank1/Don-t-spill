@@ -23,27 +23,27 @@ class HazardTelegraphPainter extends CustomPainter {
   final double timeSeconds;
   final double groundTopRatio;
 
-  final Paint _darkFill = Paint()
+  static final Paint _darkFill = Paint()
     ..color = AppColors.ink.withValues(alpha: 0.78)
     ..style = PaintingStyle.fill;
-  final Paint _goldFill = Paint()
+  static final Paint _goldFill = Paint()
     ..color = AppColors.chaiGold
     ..style = PaintingStyle.fill;
-  final Paint _coralFill = Paint()
+  static final Paint _coralFill = Paint()
     ..color = AppColors.coralAlert
     ..style = PaintingStyle.fill;
-  final Paint _tealFill = Paint()
+  static final Paint _tealFill = Paint()
     ..color = AppColors.coastalTeal
     ..style = PaintingStyle.fill;
-  final Paint _whiteFill = Paint()
+  static final Paint _whiteFill = Paint()
     ..color = Colors.white
     ..style = PaintingStyle.fill;
-  final Paint _streakPaint = Paint()
+  static final Paint _streakPaint = Paint()
     ..color = const Color(0xFF4ADFD0)
     ..style = PaintingStyle.stroke
     ..strokeWidth = 3.2
     ..strokeCap = StrokeCap.round;
-  final Paint _outlinePaint = Paint()
+  static final Paint _outlinePaint = Paint()
     ..color = AppColors.ink
     ..style = PaintingStyle.stroke
     ..strokeWidth = 2.4

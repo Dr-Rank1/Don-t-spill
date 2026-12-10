@@ -651,8 +651,8 @@ class StageForegroundPainter extends CustomPainter {
   final bool forceTierA;
   final List<TrayCupRenderSnapshot>? multiCups;
 
-  final WaiterFigureRenderer _waiter = WaiterFigureRenderer();
-  final CustomerFigureRenderer _customer = CustomerFigureRenderer();
+  static final WaiterFigureRenderer _waiter = WaiterFigureRenderer();
+  static final CustomerFigureRenderer _customer = CustomerFigureRenderer();
 
   @override
   void paint(Canvas canvas, Size size) {

@@ -274,10 +274,7 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                                     child: CustomPaint(
                                       painter: LiquidTitlePainter(
                                         rollRad: controller.renderRollRad,
-                                        phaseSeconds:
-                                            DateTime.now()
-                                                .millisecondsSinceEpoch /
-                                            1000.0,
+                                        phaseSeconds: controller.phaseSeconds,
                                       ),
                                     ),
                                   ),
@@ -317,13 +314,17 @@ class _HelloGlassScreenState extends State<HelloGlassScreen> {
                                             : AppColors.coastalTealDark,
                                       ),
                                       const SizedBox(width: 4),
-                                      Text(
-                                        caution
-                                            ? strings.t('home_tilt_hint_caution')
-                                            : strings.t('home_tilt_hint_calm'),
-                                        style: AppTypography.label.copyWith(
-                                          color: AppColors.ink,
-                                          fontSize: 11,
+                                      Flexible(
+                                        child: Text(
+                                          caution
+                                              ? strings.t('home_tilt_hint_caution')
+                                              : strings.t('home_tilt_hint_calm'),
+                                          overflow: TextOverflow.ellipsis,
+                                          maxLines: 1,
+                                          style: AppTypography.label.copyWith(
+                                            color: AppColors.ink,
+                                            fontSize: 11,
+                                          ),
                                         ),
                                       ),
                                     ],

@@ -2,6 +2,18 @@
 
 All notable changes to **Don't Spill** will be documented in this file.
 
+## [0.12.0] - 2026-12-10
+### Added & Hardened
+- **Adaptive Quality Governor & Perf Overlay (`lib/core/frame_governor.dart`, `lib/core/config.dart`, `lib/ui/dev/perf_overlay.dart`, `lib/ui/settings_screen.dart`):**
+  - Implemented `FrameGovernor` using `SchedulerBinding.instance.addTimingsCallback` rolling `p95` (`build + raster`, 60-sample ring buffer) to automatically step down `high -> medium -> low` when `p95 > 12 ms` continuously for `3 s` with `9.5 ms` recovery hysteresis and cooldown, strictly locking upgrades mid-level while honoring manual Settings overrides.
+  - Added `--dart-define=PERF_OVERLAY=true` compact HUD displaying live FPS, `avg`/`p95` frame ms, active `QualityTier`, live/capped particle pool counts, and RSS memory (`lib/core/memory_info_io.dart` / `memory_info_stub.dart`).
+- **Rendering & Lifecycle Hardening (`lib/render/`, `lib/ui/game_screen.dart`, `lib/main.dart`, `lib/game/level_runner.dart`):**
+  - Added `LiquidShaderCache.warmUp(renderOffscreenPass: true)` during Splash, pooled `Paint`/`Path`/painter instances in `GlassPainter`, `StageForegroundPainter`, `WaiterPainter`, `CustomerPainter`, `HudPainters`, `HazardPainter`, `JuiceOverlayPainter`, and `LiquidTitlePainter`, and wrapped HUD meters, stage layers, telegraphs, and juice overlays in `RepaintBoundary`.
+  - Added `WidgetsBindingObserver` lifecycle handling in `GameScreen` to pause simulation automatically on backgrounding and resume paused cleanly, plus explicit non-color `★`/`✓`/`!` status prefixes and compact `320x568`–`412x915` responsiveness fixes across `ui/theme.dart`, `ui/hello_glass_screen.dart`, and `ui/shop_screen.dart`.
+- **QA, Integration & Release Hardening (`integration_test/`, `test/perf/`, `test/ui/`, `android/`):**
+  - Enabled R8 code & resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`), stripped unnecessary merged manifest permissions (retaining strictly `INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE` + `screenOrientation="portrait"`), added R8 full-mode `RoomDatabase`/`WorkDatabase_Impl` & `InputMerger` keep rules in `android/app/proguard-rules.pro`, and verified clean launch + `AAudio`/`Impeller` startup on `CPH2375` Android 13 hardware.
+  - Added `integration_test/world1_bot_integration_test.dart` (Bot clearing `w1_l01..w1_l06`), `test/core/frame_governor_and_perf_test.dart`, `test/ui/robustness_and_screens_golden_test.dart` (lifecycle, sensor fallback, portrait lock, colorblind HUD, `320x568`/`412x915` layout sweep, 5 main screen goldens), `test/perf/world_tier_benchmark_test.dart`, and [PERF_REPORT.md](docs/PERF_REPORT.md).
+
 ## [0.11.0] - 2026-12-08
 ### Added
 - **Non-Predatory AdMob & UMP Consent (`lib/monetization/ad_service.dart`, `lib/core/ad_ids.example.dart`, `.gitignore`, `android/app/src/main/AndroidManifest.xml`, `android/app/build.gradle.kts`)**:

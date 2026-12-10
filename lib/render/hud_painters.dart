@@ -29,6 +29,16 @@ class LiquidVialPainter extends CustomPainter {
   /// Clock for meniscus ripple motion.
   final double phaseSeconds;
 
+  static final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _liquidShaderPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _strokePaint = Paint()..style = PaintingStyle.stroke;
+  static final Path _wavePath = Path();
+  static final Path _notchPath = Path();
+
+  static Rect? _cachedShaderRect;
+  static int _cachedTopArgb = 0;
+  static int _cachedBottomArgb = 0;
+
   @override
   void paint(Canvas canvas, Size size) {
     final tubeRect = RRect.fromRectAndRadius(
@@ -36,10 +46,8 @@ class LiquidVialPainter extends CustomPainter {
       Radius.circular(size.width * 0.45),
     );
 
-    canvas.drawRRect(
-      tubeRect,
-      Paint()..color = AppColors.cardWhite.withValues(alpha: 0.90),
-    );
+    _fillPaint.color = AppColors.cardWhite.withValues(alpha: 0.90);
+    canvas.drawRRect(tubeRect, _fillPaint);
 
     final clamped = fillFraction.clamp(0.0, 1.0);
     if (clamped > 0.0) {
@@ -47,34 +55,45 @@ class LiquidVialPainter extends CustomPainter {
       canvas.clipRRect(tubeRect);
       final inner = tubeRect.outerRect;
       final surfaceY = inner.bottom - inner.height * clamped;
-      final wavePath = Path()..moveTo(inner.left, inner.bottom);
+      _wavePath
+        ..reset()
+        ..moveTo(inner.left, inner.bottom);
       const steps = 8;
       for (var i = 0; i <= steps; i++) {
         final fx = i / steps;
         final x = inner.left + inner.width * fx;
         final wy =
             surfaceY + math.sin(fx * math.pi * 2.0 + phaseSeconds * 5.0) * 1.6;
-        wavePath.lineTo(x, wy);
+        _wavePath.lineTo(x, wy);
       }
-      wavePath
+      _wavePath
         ..lineTo(inner.right, inner.bottom)
         ..close();
 
-      canvas.drawPath(
-        wavePath,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[liquidTopColor, liquidBottomColor],
-          ).createShader(inner),
-      );
+      final topA = liquidTopColor.toARGB32();
+      final botA = liquidBottomColor.toARGB32();
+      if (_cachedShaderRect != inner ||
+          _cachedTopArgb != topA ||
+          _cachedBottomArgb != botA ||
+          _liquidShaderPaint.shader == null) {
+        _liquidShaderPaint.shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[liquidTopColor, liquidBottomColor],
+        ).createShader(inner);
+        _cachedShaderRect = inner;
+        _cachedTopArgb = topA;
+        _cachedBottomArgb = botA;
+      }
+
+      canvas.drawPath(_wavePath, _liquidShaderPaint);
+      _strokePaint
+        ..color = Colors.white.withValues(alpha: 0.78)
+        ..strokeWidth = 2.0;
       canvas.drawLine(
         Offset(inner.left, surfaceY),
         Offset(inner.right, surfaceY),
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.78)
-          ..strokeWidth = 2.0,
+        _strokePaint,
       );
       canvas.restore();
     }
@@ -82,31 +101,27 @@ class LiquidVialPainter extends CustomPainter {
     // 25% danger tick mark (triangle notch + hairline so low state doesn't rely on red color).
     final outer = tubeRect.outerRect;
     final dangerY = outer.bottom - outer.height * 0.25;
+    _strokePaint
+      ..color = AppColors.ink.withValues(alpha: 0.48)
+      ..strokeWidth = 1.6;
     canvas.drawLine(
       Offset(outer.left + 2.0, dangerY),
       Offset(outer.right - 2.0, dangerY),
-      Paint()
-        ..color = AppColors.ink.withValues(alpha: 0.48)
-        ..strokeWidth = 1.6,
+      _strokePaint,
     );
-    final notch = Path()
+    _notchPath
+      ..reset()
       ..moveTo(outer.right + 1.0, dangerY)
       ..lineTo(outer.right - 5.0, dangerY - 3.5)
       ..lineTo(outer.right - 5.0, dangerY + 3.5)
       ..close();
-    canvas.drawPath(
-      notch,
-      Paint()
-        ..color = clamped < 0.25 ? AppColors.coralAlert : AppColors.inkMuted,
-    );
+    _fillPaint.color = clamped < 0.25 ? AppColors.coralAlert : AppColors.inkMuted;
+    canvas.drawPath(_notchPath, _fillPaint);
 
-    canvas.drawRRect(
-      tubeRect,
-      Paint()
-        ..color = AppColors.ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.4,
-    );
+    _strokePaint
+      ..color = AppColors.ink
+      ..strokeWidth = 2.4;
+    canvas.drawRRect(tubeRect, _strokePaint);
   }
 
   @override
@@ -131,6 +146,14 @@ class SteadyOMeterPainter extends CustomPainter {
   /// Safe "level" center half-width in degrees.
   final double safeHalfDeg;
 
+  static final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _strokePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  static final Path _diamondPath = Path();
+  static final Path _glyphPath = Path();
+
   @override
   void paint(Canvas canvas, Size size) {
     final deg = trayAngleRad * 180.0 / math.pi;
@@ -146,7 +169,8 @@ class SteadyOMeterPainter extends CustomPainter {
     );
     final inner = capsule.outerRect;
 
-    canvas.drawRRect(capsule, Paint()..color = AppColors.warmSand);
+    _fillPaint.color = AppColors.warmSand;
+    canvas.drawRRect(capsule, _fillPaint);
 
     canvas.save();
     canvas.clipRRect(capsule);
@@ -160,31 +184,31 @@ class SteadyOMeterPainter extends CustomPainter {
       safeHalfPx * 2.0,
       inner.height,
     );
-    canvas.drawRect(
-      safeRect,
-      Paint()..color = AppColors.tealMist,
-    );
-    final railPaint = Paint()
+    _fillPaint.color = AppColors.tealMist;
+    canvas.drawRect(safeRect, _fillPaint);
+    _strokePaint
       ..color = AppColors.coastalTealDark
       ..strokeWidth = 2.0;
     canvas.drawLine(
       Offset(safeRect.left, inner.top),
       Offset(safeRect.left, inner.bottom),
-      railPaint,
+      _strokePaint,
     );
     canvas.drawLine(
       Offset(safeRect.right, inner.top),
       Offset(safeRect.right, inner.bottom),
-      railPaint,
+      _strokePaint,
     );
 
     // Center alignment diamond mark at top/bottom.
-    final topDiamond = Path()
+    _diamondPath
+      ..reset()
       ..moveTo(centerX, inner.top + 6.0)
       ..lineTo(centerX - 4.0, inner.top)
       ..lineTo(centerX + 4.0, inner.top)
       ..close();
-    canvas.drawPath(topDiamond, Paint()..color = AppColors.ink);
+    _fillPaint.color = AppColors.ink;
+    canvas.drawPath(_diamondPath, _fillPaint);
 
     // Sliding bubble puck.
     final radius = (inner.height - 8.0) * 0.44;
@@ -195,51 +219,39 @@ class SteadyOMeterPainter extends CustomPainter {
         ? AppColors.coastalTeal
         : (inCaution ? AppColors.chaiGold : AppColors.coralAlert);
 
-    canvas.drawCircle(
-      bubbleCenter,
-      radius,
-      Paint()..color = bubbleColor,
-    );
-    canvas.drawCircle(
-      bubbleCenter,
-      radius,
-      Paint()
-        ..color = AppColors.ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2,
-    );
+    _fillPaint.color = bubbleColor;
+    canvas.drawCircle(bubbleCenter, radius, _fillPaint);
+    _strokePaint
+      ..color = AppColors.ink
+      ..strokeWidth = 2.2;
+    canvas.drawCircle(bubbleCenter, radius, _strokePaint);
 
     // Non-color status glyph inside bubble (check dot vs directional chevron).
-    final glyphPaint = Paint()
+    _strokePaint
       ..color = AppColors.cardWhite
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+      ..strokeWidth = 2.2;
+    _glyphPath.reset();
     if (inSafeZone) {
-      final check = Path()
+      _glyphPath
         ..moveTo(bubbleX - radius * 0.38, bubbleCenter.dy)
         ..lineTo(bubbleX - radius * 0.08, bubbleCenter.dy + radius * 0.30)
         ..lineTo(bubbleX + radius * 0.38, bubbleCenter.dy - radius * 0.28);
-      canvas.drawPath(check, glyphPaint);
+      canvas.drawPath(_glyphPath, _strokePaint);
     } else {
       final dir = deg > 0 ? -1.0 : 1.0; // Suggest tilting opposite direction.
-      final arrow = Path()
+      _glyphPath
         ..moveTo(bubbleX - dir * radius * 0.25, bubbleCenter.dy - radius * 0.34)
         ..lineTo(bubbleX + dir * radius * 0.32, bubbleCenter.dy)
         ..lineTo(bubbleX - dir * radius * 0.25, bubbleCenter.dy + radius * 0.34);
-      canvas.drawPath(arrow, glyphPaint);
+      canvas.drawPath(_glyphPath, _strokePaint);
     }
 
     canvas.restore();
 
-    canvas.drawRRect(
-      capsule,
-      Paint()
-        ..color = AppColors.ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.4,
-    );
+    _strokePaint
+      ..color = AppColors.ink
+      ..strokeWidth = 2.4;
+    canvas.drawRRect(capsule, _strokePaint);
   }
 
   @override
@@ -264,100 +276,103 @@ class SloshHistoryChartPainter extends CustomPainter {
   final int spillMarkCount;
   final double elapsedSeconds;
 
+  static final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _strokePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  static final Paint _areaFillPaint = Paint()..style = PaintingStyle.fill;
+  static final Path _linePath = Path();
+  static final Path _fillPath = Path();
+  static Rect? _cachedAreaRect;
+
   @override
   void paint(Canvas canvas, Size size) {
     final plotRect = Rect.fromLTWH(6.0, 6.0, size.width - 12.0, size.height - 12.0);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(plotRect, const Radius.circular(10.0)),
-      Paint()..color = AppColors.warmSand.withValues(alpha: 0.72),
-    );
+    final plotRRect = RRect.fromRectAndRadius(plotRect, const Radius.circular(10.0));
+    _fillPaint.color = AppColors.warmSand.withValues(alpha: 0.72);
+    canvas.drawRRect(plotRRect, _fillPaint);
 
     // Caution guide line at slosh = 0.65.
     final guideY = plotRect.bottom - plotRect.height * 0.65;
+    _strokePaint
+      ..color = AppColors.inkMuted.withValues(alpha: 0.30)
+      ..strokeWidth = 1.2;
     canvas.drawLine(
       Offset(plotRect.left, guideY),
       Offset(plotRect.right, guideY),
-      Paint()
-        ..color = AppColors.inkMuted.withValues(alpha: 0.30)
-        ..strokeWidth = 1.2,
+      _strokePaint,
     );
 
     // Spill markers (vertical lines + top droplet diamond).
     final totalDur = math.max(0.5, elapsedSeconds);
+    _strokePaint
+      ..color = AppColors.coralAlert.withValues(alpha: 0.55)
+      ..strokeWidth = 1.8;
+    _fillPaint.color = AppColors.coralAlert;
     for (var i = 0; i < spillMarkCount; i++) {
       final frac = (spillMarkSeconds[i] / totalDur).clamp(0.0, 1.0);
       final x = plotRect.left + plotRect.width * frac;
       canvas.drawLine(
         Offset(x, plotRect.top + 2.0),
         Offset(x, plotRect.bottom - 2.0),
-        Paint()
-          ..color = AppColors.coralAlert.withValues(alpha: 0.55)
-          ..strokeWidth = 1.8,
+        _strokePaint,
       );
-      canvas.drawCircle(
-        Offset(x, plotRect.top + 6.0),
-        3.6,
-        Paint()..color = AppColors.coralAlert,
-      );
+      canvas.drawCircle(Offset(x, plotRect.top + 6.0), 3.6, _fillPaint);
     }
 
     if (sampleCount >= 2) {
-      final line = Path();
-      final fill = Path()..moveTo(plotRect.left, plotRect.bottom);
+      _linePath.reset();
+      _fillPath
+        ..reset()
+        ..moveTo(plotRect.left, plotRect.bottom);
       for (var i = 0; i < sampleCount; i++) {
         final fx = i / math.max(1, sampleCount - 1);
         final val = sloshHistory[i].clamp(0.0, 1.0);
         final x = plotRect.left + plotRect.width * fx;
         final y = plotRect.bottom - 4.0 - val * (plotRect.height - 10.0);
         if (i == 0) {
-          line.moveTo(x, y);
+          _linePath.moveTo(x, y);
         } else {
-          line.lineTo(x, y);
+          _linePath.lineTo(x, y);
         }
-        fill.lineTo(x, y);
+        _fillPath.lineTo(x, y);
       }
-      fill
+      _fillPath
         ..lineTo(plotRect.right, plotRect.bottom)
         ..close();
 
-      canvas.drawPath(
-        fill,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[
-              AppColors.coastalTeal.withValues(alpha: 0.42),
-              AppColors.coastalTeal.withValues(alpha: 0.06),
-            ],
-          ).createShader(plotRect),
-      );
-      canvas.drawPath(
-        line,
-        Paint()
-          ..color = AppColors.coastalTealDark
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
+      if (_cachedAreaRect != plotRect || _areaFillPaint.shader == null) {
+        _areaFillPaint.shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            AppColors.coastalTeal.withValues(alpha: 0.42),
+            AppColors.coastalTeal.withValues(alpha: 0.06),
+          ],
+        ).createShader(plotRect);
+        _cachedAreaRect = plotRect;
+      }
+      canvas.drawPath(_fillPath, _areaFillPaint);
+      _strokePaint
+        ..color = AppColors.coastalTealDark
+        ..strokeWidth = 2.4;
+      canvas.drawPath(_linePath, _strokePaint);
     } else {
+      _strokePaint
+        ..color = AppColors.coastalTealDark
+        ..strokeWidth = 2.2;
       canvas.drawLine(
         Offset(plotRect.left, plotRect.bottom - 6.0),
         Offset(plotRect.right, plotRect.bottom - 6.0),
-        Paint()
-          ..color = AppColors.coastalTealDark
-          ..strokeWidth = 2.2,
+        _strokePaint,
       );
     }
 
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(plotRect, const Radius.circular(10.0)),
-      Paint()
-        ..color = AppColors.ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0,
-    );
+    _strokePaint
+      ..color = AppColors.ink
+      ..strokeWidth = 2.0;
+    canvas.drawRRect(plotRRect, _strokePaint);
   }
 
   @override

@@ -115,17 +115,20 @@ class _ShopScreenState extends State<ShopScreen> {
                             const Icon(
                               Icons.card_giftcard_rounded,
                               color: AppColors.chaiGoldDark,
-                              size: 28,
+                              size: 24,
                             ),
-                            const SizedBox(width: AppSpacing.sm),
+                            const SizedBox(width: AppSpacing.xs),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
                                 children: <Widget>[
                                   Text(
                                     strings.t('ad_daily_gift_title'),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                     style: AppTypography.cardTitle.copyWith(
-                                      fontSize: 14,
+                                      fontSize: 13.5,
                                     ),
                                   ),
                                   if (adCheck != null &&
@@ -136,6 +139,8 @@ class _ShopScreenState extends State<ShopScreen> {
                                               AdService.unavailableLabel
                                           ? strings.t('ad_unavailable')
                                           : 'Unlocked after 3m of play',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                       style: AppTypography.label.copyWith(
                                         fontSize: 10.5,
                                       ),
@@ -143,38 +148,41 @@ class _ShopScreenState extends State<ShopScreen> {
                                 ],
                               ),
                             ),
-                            const SizedBox(width: AppSpacing.sm),
-                            PressableButton(
-                              key: const Key('shop_daily_gift_button'),
-                              label: giftAvailable
-                                  ? strings.t('ad_daily_gift_btn')
-                                  : strings.t('ad_daily_gift_claimed'),
-                              variant: giftAvailable && (adCheck?.allowed ?? false)
-                                  ? PressableButtonVariant.secondary
-                                  : PressableButtonVariant.neutral,
-                              compact: true,
-                              onPressed:
-                                  giftAvailable && (adCheck?.allowed ?? false)
-                                  ? () {
-                                      unawaited(
-                                        adService.showRewarded(
-                                          placement:
-                                              RewardedPlacement.shopDailyGift,
-                                          dailyShopGiftAvailable: giftAvailable,
-                                          onRewardEarned: () {
-                                            progress.claimDailyShopGift(
-                                              giftTips: 60,
-                                            );
-                                            unawaited(
-                                              context
-                                                  .read<SaveService?>()
-                                                  ?.autosaveImmediate(),
-                                            );
-                                          },
-                                        ),
-                                      );
-                                    }
-                                  : null,
+                            const SizedBox(width: AppSpacing.xs),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 124),
+                              child: PressableButton(
+                                key: const Key('shop_daily_gift_button'),
+                                label: giftAvailable
+                                    ? strings.t('ad_daily_gift_btn')
+                                    : strings.t('ad_daily_gift_claimed'),
+                                variant: giftAvailable && (adCheck?.allowed ?? false)
+                                    ? PressableButtonVariant.secondary
+                                    : PressableButtonVariant.neutral,
+                                compact: true,
+                                onPressed:
+                                    giftAvailable && (adCheck?.allowed ?? false)
+                                    ? () {
+                                        unawaited(
+                                          adService.showRewarded(
+                                            placement:
+                                                RewardedPlacement.shopDailyGift,
+                                            dailyShopGiftAvailable: giftAvailable,
+                                            onRewardEarned: () {
+                                              progress.claimDailyShopGift(
+                                                giftTips: 60,
+                                              );
+                                              unawaited(
+                                                context
+                                                    .read<SaveService?>()
+                                                    ?.autosaveImmediate(),
+                                              );
+                                            },
+                                          ),
+                                        );
+                                      }
+                                    : null,
+                              ),
                             ),
                           ],
                         ),

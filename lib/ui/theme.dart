@@ -324,22 +324,23 @@ class _PressableButtonState extends State<PressableButton>
                       horizontal: horizontalPad,
                       vertical: verticalPad,
                     ),
-                    child: Row(
-                      mainAxisSize: widget.expand
-                          ? MainAxisSize.max
-                          : MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        if (widget.icon != null) ...<Widget>[
-                          Icon(
-                            widget.icon,
-                            size: widget.compact ? 16 : 18,
-                            color: colors.foreground,
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                        ],
-                        Flexible(
-                          child: Text(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: widget.expand
+                            ? MainAxisSize.max
+                            : MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          if (widget.icon != null) ...<Widget>[
+                            Icon(
+                              widget.icon,
+                              size: widget.compact ? 16 : 18,
+                              color: colors.foreground,
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                          ],
+                          Text(
                             widget.label,
                             overflow: TextOverflow.ellipsis,
                             maxLines: 1,
@@ -348,8 +349,8 @@ class _PressableButtonState extends State<PressableButton>
                               fontSize: widget.compact ? 13 : 14,
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/config.dart';
+import '../core/frame_governor.dart';
 import '../core/tilt_source.dart';
 import '../game/player_progress.dart';
 import '../game/player_settings.dart';
@@ -25,6 +26,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<PlayerSettings>();
+    final governor = context.watch<FrameGovernor?>();
     final progress = context.watch<PlayerProgress?>();
     final strings = settings.strings;
     final assist = settings.assist;
@@ -111,26 +113,51 @@ class SettingsScreen extends StatelessWidget {
                         _SettingsCard(
                           title: strings.t('settings_quality'),
                           subtitle: strings.t('settings_quality_sub'),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: <Widget>[
-                              for (final tier in QualityTier.values) ...<Widget>[
-                                Expanded(
-                                  child: PressableButton(
-                                    key: Key('settings_quality_${tier.name}'),
-                                    label:
-                                        tier.name[0].toUpperCase() +
-                                        tier.name.substring(1),
-                                    variant: settings.qualityTier == tier
-                                        ? PressableButtonVariant.secondary
-                                        : PressableButtonVariant.neutral,
-                                    compact: true,
-                                    onPressed: () =>
-                                        settings.setQualityTier(tier),
-                                  ),
+                              Row(
+                                children: <Widget>[
+                                  for (final tier in QualityTier.values) ...<Widget>[
+                                    Expanded(
+                                      child: PressableButton(
+                                        key: Key('settings_quality_${tier.name}'),
+                                        label:
+                                            tier.name[0].toUpperCase() +
+                                            tier.name.substring(1),
+                                        variant: settings.qualityTier == tier
+                                            ? PressableButtonVariant.secondary
+                                            : PressableButtonVariant.neutral,
+                                        compact: true,
+                                        onPressed: () => settings.setQualityTier(
+                                          tier,
+                                          manualOverride: true,
+                                        ),
+                                      ),
+                                    ),
+                                    if (tier != QualityTier.low)
+                                      const SizedBox(width: AppSpacing.xs),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              SwitchListTile.adaptive(
+                                key: const Key('settings_quality_auto_toggle'),
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                  strings.t('settings_quality_auto'),
+                                  style: AppTypography.body,
                                 ),
-                                if (tier != QualityTier.low)
-                                  const SizedBox(width: AppSpacing.xs),
-                              ],
+                                subtitle: governor != null && !settings.manualQualityOverride
+                                    ? Text(
+                                        'Active: ${governor.activeTier.name.toUpperCase()}',
+                                        style: AppTypography.label,
+                                      )
+                                    : null,
+                                value: !settings.manualQualityOverride,
+                                onChanged: settings.setAutoQualityGovernor,
+                              ),
                             ],
                           ),
                         ),

@@ -19,7 +19,7 @@ import 'particles.dart';
 /// Visual snapshot for one cup on a multi-cup tray (Tray of Three).
 class TrayCupRenderSnapshot {
   /// Creates a cup render snapshot.
-  const TrayCupRenderSnapshot({
+  TrayCupRenderSnapshot({
     required this.heights,
     required this.foam,
     required this.sloshEnergy,
@@ -34,14 +34,35 @@ class TrayCupRenderSnapshot {
 
   final Float64List heights;
   final Float64List foam;
-  final double sloshEnergy;
-  final double nearRimRatio;
-  final double remainingFraction;
-  final IceFloaterSim? iceSim;
-  final bool cherryAttached;
-  final double cherryXNorm;
-  final double cherryYFrac;
-  final double cherryAngleRad;
+  double sloshEnergy;
+  double nearRimRatio;
+  double remainingFraction;
+  IceFloaterSim? iceSim;
+  bool cherryAttached;
+  double cherryXNorm;
+  double cherryYFrac;
+  double cherryAngleRad;
+
+  /// Updates telemetry fields in place to keep render synchronization zero-alloc.
+  void updateMetrics({
+    required double sloshEnergy,
+    required double nearRimRatio,
+    required double remainingFraction,
+    required IceFloaterSim? iceSim,
+    required bool cherryAttached,
+    required double cherryXNorm,
+    required double cherryYFrac,
+    required double cherryAngleRad,
+  }) {
+    this.sloshEnergy = sloshEnergy;
+    this.nearRimRatio = nearRimRatio;
+    this.remainingFraction = remainingFraction;
+    this.iceSim = iceSim;
+    this.cherryAttached = cherryAttached;
+    this.cherryXNorm = cherryXNorm;
+    this.cherryYFrac = cherryYFrac;
+    this.cherryAngleRad = cherryAngleRad;
+  }
 }
 
 /// Procedural Baraka waiter renderer built purely from circles and rounded
@@ -586,7 +607,7 @@ class WaiterFigureRenderer {
     }
 
     final vesselSize = Size(114.0 * s, 114.0 * s);
-    final geometry = GlassPainter.buildGeometry(
+    final geometry = GlassPainter.buildGeometryCached(
       canvasSize: vesselSize,
       shape: glassShape,
       heightOccupancy: 0.48,
@@ -721,16 +742,21 @@ class WaiterFigureRenderer {
     }
 
     final cupSize = Size(72.0 * s, 72.0 * s);
-    final cupGeo = GlassPainter.buildGeometry(
+    final cupGeo = GlassPainter.buildGeometryCached(
       canvasSize: cupSize,
       shape: glassShape,
       heightOccupancy: 0.56,
       trayPaddingPx: 6.0 * s,
     );
 
-    final anyCaution = cups.any(
-      (c) => c.nearRimRatio >= 0.92 || c.remainingFraction < 0.28,
-    );
+    var anyCaution = false;
+    for (var i = 0; i < cups.length; i++) {
+      final c = cups[i];
+      if (c.nearRimRatio >= 0.92 || c.remainingFraction < 0.28) {
+        anyCaution = true;
+        break;
+      }
+    }
 
     canvas.save();
     canvas.translate(trayPivot.dx, trayPivot.dy);

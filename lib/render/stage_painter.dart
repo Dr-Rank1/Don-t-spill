@@ -64,16 +64,16 @@ class StageBackdropPainter extends CustomPainter {
   /// Active world specification.
   final WorldSpec world;
 
-  final Paint _skyPaint = Paint();
-  final Paint _celestialHaloPaint = Paint()..style = PaintingStyle.fill;
-  final Paint _celestialPaint = Paint()..style = PaintingStyle.fill;
-  final Paint _celestialStrokePaint = Paint()
+  static final Paint _skyPaint = Paint();
+  static final Paint _celestialHaloPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _celestialPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _celestialStrokePaint = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 2.5;
-  final Paint _hazePaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _hazePaint = Paint()..style = PaintingStyle.fill;
 
-  Size? _cachedShaderSize;
-  String? _cachedWorldId;
+  static Size? _cachedShaderSize;
+  static String? _cachedWorldId;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -150,23 +150,23 @@ class ParallaxLayerPainter extends CustomPainter {
   int lastDrawOpCount = 0;
 
   final _LayerDrawCounter _ops = _LayerDrawCounter();
-  final Paint _mainFillPaint = Paint()..style = PaintingStyle.fill;
-  final Paint _windowPaint = Paint()..style = PaintingStyle.fill;
-  final Paint _trimPaint = Paint()..style = PaintingStyle.fill;
-  final Paint _trimStrokePaint = Paint()
+  static final Paint _mainFillPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _windowPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _trimPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _trimStrokePaint = Paint()
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round;
-  final Paint _outlinePaint = Paint()
+  static final Paint _outlinePaint = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 2.4
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round;
 
-  final Path _mainPath = Path();
-  final Path _windowPath = Path();
-  final Path _trimPath = Path();
-  final Path _strokePath = Path();
+  static final Path _mainPath = Path();
+  static final Path _windowPath = Path();
+  static final Path _trimPath = Path();
+  static final Path _strokePath = Path();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -527,10 +527,10 @@ class StageGroundPainter extends CustomPainter {
   final double cameraWorldX;
   final double groundTopRatio;
 
-  final Paint _basePaint = Paint()..style = PaintingStyle.fill;
-  final Paint _secondaryPaint = Paint()..style = PaintingStyle.fill;
-  final Paint _stripePaint = Paint()..style = PaintingStyle.fill;
-  final Paint _inkStrokePaint = Paint()
+  static final Paint _basePaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _secondaryPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _stripePaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _inkStrokePaint = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 3.2
     ..strokeCap = StrokeCap.round;
@@ -546,7 +546,9 @@ class StageGroundPainter extends CustomPainter {
     _basePaint.color = primary;
     _secondaryPaint.color = secondary;
     _stripePaint.color = Color(palette.accentPrimaryArgb);
-    _inkStrokePaint.color = ink;
+    _inkStrokePaint
+      ..color = ink
+      ..strokeWidth = 3.2;
 
     // Lower earth/deck fill.
     canvas.drawRect(Rect.fromLTRB(0.0, topY, size.width, size.height), _basePaint);
@@ -770,9 +772,9 @@ class AmbientParticlePainter extends CustomPainter {
   final QualityTier qualityTier;
   final double timeSeconds;
 
-  final Paint _p0 = Paint()..style = PaintingStyle.fill;
-  final Paint _p1 = Paint()..style = PaintingStyle.fill;
-  final Paint _p2 = Paint()..style = PaintingStyle.fill;
+  static final Paint _p0 = Paint()..style = PaintingStyle.fill;
+  static final Paint _p1 = Paint()..style = PaintingStyle.fill;
+  static final Paint _p2 = Paint()..style = PaintingStyle.fill;
 
   @override
   void paint(Canvas canvas, Size size) {

@@ -23,6 +23,27 @@ class LiquidTitlePainter extends CustomPainter {
   /// Optional tint variance (keeps golden chai & coastal teal palette unified).
   final bool swahiliSubtitle;
 
+  static final Paint _shadowPaint = Paint()
+    ..color = AppColors.ink.withValues(alpha: 0.14)
+    ..style = PaintingStyle.fill;
+  static final Paint _glassBackPaint = Paint()
+    ..color = AppColors.cardWhite.withValues(alpha: 0.92)
+    ..style = PaintingStyle.fill;
+  static final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _meniscusPaint = Paint()
+    ..color = Colors.white.withValues(alpha: 0.72)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.0
+    ..strokeCap = StrokeCap.round;
+  static final Paint _outlinePaint = Paint()
+    ..color = AppColors.ink
+    ..style = PaintingStyle.stroke
+    ..strokeJoin = StrokeJoin.round
+    ..strokeCap = StrokeCap.round;
+  static final Path _glyphPath = Path();
+  static final Path _liquidPath = Path();
+  static final Path _meniscusPath = Path();
+
   @override
   void paint(Canvas canvas, Size size) {
     const row1 = <_GlyphSpec>[
@@ -106,18 +127,12 @@ class LiquidTitlePainter extends CustomPainter {
     final path = _buildGlyphPath(char, rect);
 
     // 1. Glass back wall tint + drop shadow offset.
-    final shadowPaint = Paint()
-      ..color = AppColors.ink.withValues(alpha: 0.14)
-      ..style = PaintingStyle.fill;
     canvas.save();
     canvas.translate(0.0, 2.5);
-    canvas.drawPath(path, shadowPaint);
+    canvas.drawPath(path, _shadowPaint);
     canvas.restore();
 
-    final glassBackPaint = Paint()
-      ..color = AppColors.cardWhite.withValues(alpha: 0.92)
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(path, glassBackPaint);
+    canvas.drawPath(path, _glassBackPaint);
 
     // 2. Clipped sloshing liquid inside glyph (zero saveLayer).
     canvas.save();
@@ -127,7 +142,8 @@ class LiquidTitlePainter extends CustomPainter {
     final slope = math.tan(-roll * 0.95);
     final midX = rect.center.dx;
 
-    final liquidPath = Path();
+    _liquidPath.reset();
+    _meniscusPath.reset();
     const steps = 10;
     final leftX = rect.left - 4.0;
     final rightX = rect.right + 4.0;
@@ -137,61 +153,36 @@ class LiquidTitlePainter extends CustomPainter {
       final wave = math.sin(frac * math.pi * 2.0 + phase * 3.8) * waveAmp;
       final y = baseFillY + (x - midX) * slope + wave;
       if (s == 0) {
-        liquidPath.moveTo(x, y);
+        _liquidPath.moveTo(x, y);
+        _meniscusPath.moveTo(x, y);
       } else {
-        liquidPath.lineTo(x, y);
+        _liquidPath.lineTo(x, y);
+        _meniscusPath.lineTo(x, y);
       }
     }
-    liquidPath
+    _liquidPath
       ..lineTo(rightX, rect.bottom + 8.0)
       ..lineTo(leftX, rect.bottom + 8.0)
       ..close();
 
-    final fillPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: <Color>[
-          liquidColor,
-          Color.lerp(liquidColor, AppColors.chaiGoldDark, 0.35)!,
-        ],
-      ).createShader(rect);
-    canvas.drawPath(liquidPath, fillPaint);
+    _fillPaint.shader = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: <Color>[
+        liquidColor,
+        Color.lerp(liquidColor, AppColors.chaiGoldDark, 0.35)!,
+      ],
+    ).createShader(rect);
+    canvas.drawPath(_liquidPath, _fillPaint);
 
     // Meniscus highlight ribbon along liquid top.
-    final meniscus = Path();
-    for (var s = 0; s <= steps; s++) {
-      final frac = s / steps;
-      final x = leftX + (rightX - leftX) * frac;
-      final wave = math.sin(frac * math.pi * 2.0 + phase * 3.8) * waveAmp;
-      final y = baseFillY + (x - midX) * slope + wave;
-      if (s == 0) {
-        meniscus.moveTo(x, y);
-      } else {
-        meniscus.lineTo(x, y);
-      }
-    }
-    canvas.drawPath(
-      meniscus,
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.72)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0
-        ..strokeCap = StrokeCap.round,
-    );
+    canvas.drawPath(_meniscusPath, _meniscusPaint);
 
     canvas.restore();
 
     // 3. Espresso ink outline stroke on top.
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = AppColors.ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(2.4, rect.height * 0.085)
-        ..strokeJoin = StrokeJoin.round
-        ..strokeCap = StrokeCap.round,
-    );
+    _outlinePaint.strokeWidth = math.max(2.4, rect.height * 0.085);
+    canvas.drawPath(path, _outlinePaint);
   }
 
   Path _buildGlyphPath(String char, Rect r) {
@@ -199,7 +190,9 @@ class LiquidTitlePainter extends CustomPainter {
     final t = r.top;
     final w = r.width;
     final h = r.height;
-    final path = Path()..fillType = PathFillType.evenOdd;
+    final path = _glyphPath
+      ..reset()
+      ..fillType = PathFillType.evenOdd;
 
     switch (char) {
       case 'D':
@@ -263,21 +256,9 @@ class LiquidTitlePainter extends CustomPainter {
         path.lineTo(l, t + barH);
         path.close();
       case 'S':
-        final bandH = h * 0.23;
-        path.addRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(l, t, w, bandH + h * 0.28),
-            Radius.circular(w * 0.28),
-          ),
-        );
-        path.addRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(l, t + h * 0.48, w, h * 0.52),
-            Radius.circular(w * 0.28),
-          ),
-        );
         // Smooth unified chunky S capsule outline via union polygon:
-        final sPath = Path()
+        path
+          ..reset()
           ..moveTo(l + w * 0.92, t + h * 0.26)
           ..lineTo(l + w * 0.34, t + h * 0.26)
           ..lineTo(l + w * 0.34, t + h * 0.38)
@@ -291,7 +272,7 @@ class LiquidTitlePainter extends CustomPainter {
           ..lineTo(l + w * 0.04, t + h * 0.06)
           ..lineTo(l + w * 0.92, t + h * 0.06)
           ..close();
-        return sPath;
+        return path;
       case 'P':
         path.moveTo(l, t + h);
         path.lineTo(l, t);

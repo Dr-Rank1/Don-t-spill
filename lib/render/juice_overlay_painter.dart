@@ -22,9 +22,9 @@ class JuiceOverlayPainter extends CustomPainter {
   final double vignetteAlpha;
   final List<FloatingCaptionSlot> captions;
 
-  final Paint _vignettePaint = Paint()..style = PaintingStyle.stroke;
-  final Paint _pillFill = Paint()..style = PaintingStyle.fill;
-  final Paint _pillStroke = Paint()
+  static final Paint _vignettePaint = Paint()..style = PaintingStyle.stroke;
+  static final Paint _pillFill = Paint()..style = PaintingStyle.fill;
+  static final Paint _pillStroke = Paint()
     ..color = AppColors.ink
     ..style = PaintingStyle.stroke
     ..strokeWidth = 2.4;
@@ -131,7 +131,7 @@ class ConfettiBurstPainter extends CustomPainter {
     Color(0xFFFFF4C8),
   ];
 
-  final Paint _piecePaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _piecePaint = Paint()..style = PaintingStyle.fill;
 
   @override
   void paint(Canvas canvas, Size size) {

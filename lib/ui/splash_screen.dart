@@ -151,11 +151,17 @@ class _SplashPourPainter extends CustomPainter {
   final double phaseSeconds;
   final int worldCountReady;
 
+  static final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _liquidPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _strokePaint = Paint()..style = PaintingStyle.stroke;
+  static final Path _liquidPath = Path();
+  static Rect? _cachedGradientRect;
+
   @override
   void paint(Canvas canvas, Size size) {
     final cx = size.width * 0.5;
     final cy = size.height * 0.50;
-    final glassGeom = GlassPainter.buildGeometry(
+    final glassGeom = GlassPainter.buildGeometryCached(
       canvasSize: const Size(156.0, 176.0),
       shape: GlassShape.tumbler,
       heightOccupancy: 0.68,
@@ -170,31 +176,20 @@ class _SplashPourPainter extends CustomPainter {
 
     // Tray bar underneath glass.
     const trayW = 148.0;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(cx, cy + bodyHeight * 0.48),
-          width: trayW,
-          height: 14.0,
-        ),
-        const Radius.circular(7.0),
+    final trayRRect = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(cx, cy + bodyHeight * 0.48),
+        width: trayW,
+        height: 14.0,
       ),
-      Paint()..color = Color(TraySpec.standard.colorArgb),
+      const Radius.circular(7.0),
     );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(cx, cy + bodyHeight * 0.48),
-          width: trayW,
-          height: 14.0,
-        ),
-        const Radius.circular(7.0),
-      ),
-      Paint()
-        ..color = AppColors.ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.0,
-    );
+    _fillPaint.color = Color(TraySpec.standard.colorArgb);
+    canvas.drawRRect(trayRRect, _fillPaint);
+    _strokePaint
+      ..color = AppColors.ink
+      ..strokeWidth = 3.0;
+    canvas.drawRRect(trayRRect, _strokePaint);
 
     // Glass body centered above tray.
     final gRect = Rect.fromCenter(
@@ -210,17 +205,15 @@ class _SplashPourPainter extends CustomPainter {
       bottomRight: const Radius.circular(18.0),
     );
 
-    canvas.drawRRect(
-      outline,
-      Paint()..color = AppColors.cardWhite.withValues(alpha: 0.85),
-    );
+    _fillPaint.color = AppColors.cardWhite.withValues(alpha: 0.85);
+    canvas.drawRRect(outline, _fillPaint);
 
     if (fillFraction > 0.01) {
       canvas.save();
       canvas.clipRRect(outline);
       final surfY = gRect.bottom - gRect.height * fillFraction.clamp(0.0, 0.92);
       final slope = math.tan(-tiltRad * 0.85);
-      final lp = Path();
+      _liquidPath.reset();
       const n = 12;
       for (var i = 0; i <= n; i++) {
         final fx = i / n;
@@ -228,38 +221,36 @@ class _SplashPourPainter extends CustomPainter {
         final wave = math.sin(fx * math.pi * 2.0 + phaseSeconds * 5.0) * 3.0;
         final y = surfY + (x - gRect.center.dx) * slope + wave;
         if (i == 0) {
-          lp.moveTo(x, y);
+          _liquidPath.moveTo(x, y);
         } else {
-          lp.lineTo(x, y);
+          _liquidPath.lineTo(x, y);
         }
       }
-      lp
+      _liquidPath
         ..lineTo(gRect.right + 4.0, gRect.bottom + 4.0)
         ..lineTo(gRect.left - 4.0, gRect.bottom + 4.0)
         ..close();
 
-      canvas.drawPath(
-        lp,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[
-              Color(LiquidSpec.chai.colorStops.last),
-              Color(LiquidSpec.chai.colorStops.first),
-            ],
-          ).createShader(gRect),
-      );
+      if (_cachedGradientRect != gRect || _liquidPaint.shader == null) {
+        _liquidPaint.shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            Color(LiquidSpec.chai.colorStops.last),
+            Color(LiquidSpec.chai.colorStops.first),
+          ],
+        ).createShader(gRect);
+        _cachedGradientRect = gRect;
+      }
+
+      canvas.drawPath(_liquidPath, _liquidPaint);
       canvas.restore();
     }
 
-    canvas.drawRRect(
-      outline,
-      Paint()
-        ..color = AppColors.ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.5,
-    );
+    _strokePaint
+      ..color = AppColors.ink
+      ..strokeWidth = 3.5;
+    canvas.drawRRect(outline, _strokePaint);
 
     canvas.restore();
   }

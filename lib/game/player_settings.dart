@@ -19,6 +19,7 @@ class PlayerSettings extends ChangeNotifier {
     double sfxVolume = 0.85,
     double musicVolume = 0.65,
     QualityTier? qualityTier,
+    bool manualQualityOverride = false,
     AppLanguage language = AppLanguage.en,
     bool hasCompletedFirstLaunch = false,
     bool tutorialSkipped = false,
@@ -38,6 +39,8 @@ class PlayerSettings extends ChangeNotifier {
        _musicVolume = musicVolume.clamp(0.0, 1.0),
        _qualityTier = qualityTier ?? RenderQualityConfig.defaultQualityTier,
        // ignore: prefer_initializing_formals
+       _manualQualityOverride = manualQualityOverride,
+       // ignore: prefer_initializing_formals
        _language = language,
        // ignore: prefer_initializing_formals
        _hasCompletedFirstLaunch = hasCompletedFirstLaunch,
@@ -54,6 +57,7 @@ class PlayerSettings extends ChangeNotifier {
   double _sfxVolume;
   double _musicVolume;
   QualityTier _qualityTier;
+  bool _manualQualityOverride;
   AppLanguage _language;
   bool _hasCompletedFirstLaunch;
   bool _tutorialSkipped;
@@ -87,6 +91,9 @@ class PlayerSettings extends ChangeNotifier {
 
   /// Rendering quality preset (`high`, `medium`, `low`).
   QualityTier get qualityTier => _qualityTier;
+
+  /// Whether user explicitly overrode [FrameGovernor] auto quality scaling.
+  bool get manualQualityOverride => _manualQualityOverride;
 
   /// Selected UI display language (`en` or `sw`).
   AppLanguage get language => _language;
@@ -215,12 +222,24 @@ class PlayerSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Sets graphics quality tier (`high`, `medium`, `low`).
-  void setQualityTier(QualityTier tier) {
-    if (_qualityTier == tier) {
+  /// Sets graphics quality tier (`high`, `medium`, `low`) and optionally pins
+  /// manual override so [FrameGovernor] honors Settings directly.
+  void setQualityTier(QualityTier tier, {bool manualOverride = true}) {
+    if (_qualityTier == tier && _manualQualityOverride == manualOverride) {
       return;
     }
     _qualityTier = tier;
+    _manualQualityOverride = manualOverride;
+    notifyListeners();
+  }
+
+  /// Toggles automatic [FrameGovernor] p95 quality adaptation.
+  void setAutoQualityGovernor(bool autoEnabled) {
+    final nextManual = !autoEnabled;
+    if (_manualQualityOverride == nextManual) {
+      return;
+    }
+    _manualQualityOverride = nextManual;
     notifyListeners();
   }
 
@@ -276,6 +295,7 @@ class PlayerSettings extends ChangeNotifier {
     'sfxVolume': _sfxVolume,
     'musicVolume': _musicVolume,
     'qualityTier': _qualityTier.name,
+    'manualQualityOverride': _manualQualityOverride,
     'language': _language.name,
     'hasCompletedFirstLaunch': _hasCompletedFirstLaunch,
     'tutorialSkipped': _tutorialSkipped,
@@ -307,6 +327,7 @@ class PlayerSettings extends ChangeNotifier {
       (e) => e.name == tierName,
       orElse: () => QualityTier.high,
     );
+    _manualQualityOverride = json['manualQualityOverride'] as bool? ?? false;
     final langName = json['language'] as String? ?? AppLanguage.en.name;
     _language = AppLanguage.values.firstWhere(
       (e) => e.name == langName,

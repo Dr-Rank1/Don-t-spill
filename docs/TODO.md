@@ -33,4 +33,5 @@ Items intentionally deferred from Milestone 1 so there are no silent placeholder
 ## Monetization & Platform (`lib/monetization/`, `integration_test/`)
 - [x] Integrate AdMob + UMP EEA/UK consent flow (`lib/monetization/ad_service.dart`), strict non-predatory ad policy checks, gitignored `lib/core/ad_ids.dart` with `ad_ids.example.dart`, and local `AnalyticsService` / `LocalStats` (`lib/core/local_stats.dart` + `lib/ui/dev/heatmap_screen.dart`).
 - [ ] One-time `"No interstitials"` IAP unlock (stretch goal — do not build yet).
-- [ ] Add `integration_test/` portrait gameplay smoke tests and Android release APK size (< 25 MB) + frame-time (< 10 ms) + RAM (< 90 MB) profiling on 2 GB target hardware.
+- [x] Add `integration_test/` portrait gameplay smoke tests (`integration_test/world1_bot_integration_test.dart`) and automated 6-world x 3-tier benchmark (`test/perf/world_tier_benchmark_test.dart` + `docs/PERF_REPORT.md`).
+- [ ] Reduce `arm64-v8a` release APK from `27.94 MB` to `< 25 MB` (convert `3.75 MB` PCM `.wav` assets to `.ogg`/Opus), cut cold-start PSS from `98.1 MB` to `< 90 MB`, and capture unlocked hardware `--profile` traces on target device.

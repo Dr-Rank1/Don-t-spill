@@ -21,9 +21,13 @@ class LiquidShaderCache {
   FragmentShader? _shader;
   bool _loading = false;
   bool _failed = false;
+  bool _warmedUp = false;
 
   /// Whether Tier B fragment shader is compiled and ready to draw.
   bool get isReady => _shader != null && !_failed;
+
+  /// Whether at least one warm-up compile/draw pass has completed cleanly.
+  bool get isWarmedUp => _warmedUp;
 
   /// Whether shader compilation or loading failed (triggers silent Tier A fallback).
   bool get hasFailed => _failed;
@@ -60,6 +64,44 @@ class LiquidShaderCache {
     } finally {
       _loading = false;
     }
+  }
+
+  /// Loads `shaders/liquid.frag` and optionally records a tiny 8x8 offscreen
+  /// warm-up pass once at Splash so Level 1 incurs zero first-frame compile hitch.
+  Future<bool> warmUp({bool renderOffscreenPass = true}) async {
+    final loaded = await load();
+    if (!loaded || _warmedUp) {
+      return loaded;
+    }
+    if (renderOffscreenPass && _shader != null) {
+      Picture? pic;
+      try {
+        final shader = _shader!;
+        shader
+          ..setFloat(0, 0.0)
+          ..setFloat(1, 0.0)
+          ..setFloat(2, 8.0)
+          ..setFloat(3, 8.0)
+          ..setFloat(4, 0.0)
+          ..setFloat(5, 0.0)
+          ..setFloat(6, 0.0)
+          ..setFloat(7, 0.0);
+        for (var i = 8; i < 24 + RenderQualityConfig.shaderPackedHeightCount; i++) {
+          shader.setFloat(i, 0.5);
+        }
+        final recorder = PictureRecorder();
+        final canvas = Canvas(recorder, const Rect.fromLTWH(0.0, 0.0, 8.0, 8.0));
+        final paint = Paint()..shader = shader;
+        canvas.drawRect(const Rect.fromLTWH(0.0, 0.0, 8.0, 8.0), paint);
+        pic = recorder.endRecording();
+      } catch (_) {
+        // Ignore headless shader backend restrictions; runtime Tier A fallback handles it.
+      } finally {
+        pic?.dispose();
+      }
+    }
+    _warmedUp = true;
+    return true;
   }
 
   /// Resets failure flag and reloads shader (used by dev toggles).
@@ -102,6 +144,31 @@ class LiquidPainter {
   final Path _surfaceLinePath = Path();
   final Path _foamBandPath = Path();
   final Path _foamTopLinePath = Path();
+
+  final Paint _milkSkinPaint = Paint()
+    ..color = const Color(0xCCFFF2D8)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 4.0
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  final Paint _foamFillPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _foamEdgePaint = Paint()
+    ..color = AppColors.ink.withValues(alpha: 0.45)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.6
+    ..strokeJoin = StrokeJoin.round;
+  final Paint _meniscusPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.2
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  final Paint _tierAFillPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _shaderPaint = Paint()..style = PaintingStyle.fill;
+
+  Rect? _cachedTierABounds;
+  int _cachedTopArgb = 0;
+  int _cachedMidArgb = 0;
+  int _cachedBotArgb = 0;
 
   bool _lastDrawUsedShader = false;
 
@@ -248,38 +315,19 @@ class LiquidPainter {
 
     // Chai milk-skin highlight band along top surface.
     if (spec.hasMilkSkin) {
-      final milkSkinPaint = Paint()
-        ..color = const Color(0xCCFFF2D8)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.0
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-      canvas.drawPath(_surfaceLinePath, milkSkinPaint);
+      canvas.drawPath(_surfaceLinePath, _milkSkinPaint);
     }
 
     // Soft foam band whose thickness follows foam[i].
     if (maxFoamM > 0.0004) {
-      final foamFillPaint = Paint()
-        ..color = _foamColorForSpec(spec)
-        ..style = PaintingStyle.fill;
-      canvas.drawPath(_foamBandPath, foamFillPaint);
-
-      final foamEdgePaint = Paint()
-        ..color = AppColors.ink.withValues(alpha: 0.45)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..strokeJoin = StrokeJoin.round;
-      canvas.drawPath(_foamTopLinePath, foamEdgePaint);
+      _foamFillPaint.color = _foamColorForSpec(spec);
+      canvas.drawPath(_foamBandPath, _foamFillPaint);
+      canvas.drawPath(_foamTopLinePath, _foamEdgePaint);
     }
 
     // Crisp thin meniscus highlight line on liquid surface.
-    final meniscusPaint = Paint()
-      ..color = _meniscusColorForSpec(spec)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(_surfaceLinePath, meniscusPaint);
+    _meniscusPaint.color = _meniscusColorForSpec(spec);
+    canvas.drawPath(_surfaceLinePath, _meniscusPaint);
   }
 
   void _paintTierABody({
@@ -289,15 +337,26 @@ class LiquidPainter {
     required Color midColor,
     required Color botColor,
   }) {
-    final fillPaint = Paint()
-      ..shader = LinearGradient(
+    final topA = topColor.toARGB32();
+    final midA = midColor.toARGB32();
+    final botA = botColor.toARGB32();
+    if (_cachedTierABounds != bounds ||
+        _cachedTopArgb != topA ||
+        _cachedMidArgb != midA ||
+        _cachedBotArgb != botA ||
+        _tierAFillPaint.shader == null) {
+      _tierAFillPaint.shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: <Color>[topColor, midColor, botColor],
         stops: const <double>[0.0, 0.45, 1.0],
-      ).createShader(bounds)
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(_liquidFillPath, fillPaint);
+      ).createShader(bounds);
+      _cachedTierABounds = bounds;
+      _cachedTopArgb = topA;
+      _cachedMidArgb = midA;
+      _cachedBotArgb = botA;
+    }
+    canvas.drawPath(_liquidFillPath, _tierAFillPaint);
   }
 
   bool _tryPaintTierBShader({
@@ -365,7 +424,8 @@ class LiquidPainter {
         shader.setFloat(24 + i, _packedHeights[i]);
       }
 
-      canvas.drawPath(_liquidFillPath, Paint()..shader = shader);
+      _shaderPaint.shader = shader;
+      canvas.drawPath(_liquidFillPath, _shaderPaint);
       return true;
     } catch (_) {
       return false;

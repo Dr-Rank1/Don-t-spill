@@ -70,6 +70,7 @@ class HelloGlassController extends ChangeNotifier {
   double _renderRollRad = 0.0;
   double _renderPitchRad = 0.0;
   double _currentAlpha = 0.0;
+  double _phaseSeconds = 0.0;
   bool _isSlowMo = false;
   bool _disposed = false;
 
@@ -90,6 +91,9 @@ class HelloGlassController extends ChangeNotifier {
 
   /// Latest render interpolation factor in `[0, 1]`.
   double get currentAlpha => _currentAlpha;
+
+  /// Accumulated deterministic simulation clock (s) for title wave motion.
+  double get phaseSeconds => _phaseSeconds;
 
   /// Whether the 120 Hz loop is paused.
   bool get isPaused => _loop.isPaused;
@@ -240,6 +244,7 @@ class HelloGlassController extends ChangeNotifier {
   }
 
   void _onSimStep(double fixedDt) {
+    _phaseSeconds += fixedDt;
     _debugTilt?.step(fixedDt);
     final sample = _tiltSource.currentSample;
     _sim.step(

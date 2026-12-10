@@ -32,6 +32,12 @@ abstract final class AppConfig {
     'QUALITY',
     defaultValue: 'high',
   );
+
+  /// Optional `--dart-define=PERF_OVERLAY=true` live frame/particle/RSS overlay.
+  static const bool perfOverlayEnabled = bool.fromEnvironment(
+    'PERF_OVERLAY',
+    defaultValue: false,
+  );
 }
 
 /// Tunables for the fixed-timestep [GameLoop].
@@ -527,4 +533,28 @@ abstract final class DrinkVarietyConfig {
 
   /// Foam generation multiplier while Anti-Foam Pill is active (`90%` reduction).
   static const double antiFoamGainMultiplier = 0.10;
+}
+
+/// Tunables for rolling p95 frame governance and dynamic [QualityTier] scaling.
+abstract final class FrameGovernorConfig {
+  /// Target combined UI build + GPU raster frame work budget (ms).
+  static const double targetWorkBudgetMs = 12.0;
+
+  /// Continuous duration above [targetWorkBudgetMs] before dropping one tier.
+  static const double exceedHoldSeconds = 3.0;
+
+  /// Hysteresis recovery threshold (ms) below which pressure clears safely.
+  static const double hysteresisRecoverMs = 9.5;
+
+  /// Sustained recovery duration (s) required before between-level upgrade.
+  static const double recoverHoldSeconds = 4.0;
+
+  /// Cooldown duration (s) enforced right after any tier transition.
+  static const double dropCooldownSeconds = 3.0;
+
+  /// Fixed rolling ring buffer capacity for p95 timing calculation (~1s @ 60Hz).
+  static const int rollingSampleCapacity = 60;
+
+  /// Minimum frames required before evaluating p95 drops cleanly.
+  static const int minSamplesForEvaluation = 15;
 }

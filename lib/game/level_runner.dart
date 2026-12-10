@@ -9,6 +9,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../audio/audio_service.dart';
 import '../audio/haptics_service.dart';
 import '../core/config.dart';
+import '../core/frame_governor.dart';
 import '../core/game_loop.dart';
 import '../core/local_stats.dart';
 import '../core/tilt_source.dart';
@@ -116,12 +117,17 @@ class LevelRunner extends ChangeNotifier {
     int marathonSeed = 2026,
     double performanceBudgetMs = 10.5,
     AnalyticsService? analytics,
+    LiquidShaderCache? shaderCache,
+    FrameGovernor? frameGovernor,
   }) : // ignore: prefer_initializing_formals
        _level = level,
        // ignore: prefer_initializing_formals
        _world = world,
        _wakelockToggler = wakelockToggler ?? _defaultLevelWakelock,
-       _qualityTier = initialQualityTier ?? RenderQualityConfig.defaultQualityTier,
+       _qualityTier =
+           frameGovernor?.activeTier ??
+           initialQualityTier ??
+           RenderQualityConfig.defaultQualityTier,
        _calibration = initialCalibration,
        _assist = initialAssist,
        _activeDrink = drinkOverride ?? level.drink,
@@ -141,7 +147,10 @@ class LevelRunner extends ChangeNotifier {
        // ignore: prefer_initializing_formals
        _performanceBudgetMs = performanceBudgetMs,
        // ignore: prefer_initializing_formals
-       _analytics = analytics {
+       _analytics = analytics,
+       _shaderCache = shaderCache ?? LiquidShaderCache(),
+       _ownsShaderCache = shaderCache == null,
+       _frameGovernor = frameGovernor {
     _tiltSource =
         tiltSource ??
         createTiltSource(
@@ -169,11 +178,15 @@ class LevelRunner extends ChangeNotifier {
   final StageCamera _camera = StageCamera();
   final BotPlayer _bot;
   final AmbientParticleSystem _ambient = AmbientParticleSystem();
-  final LiquidShaderCache _shaderCache = LiquidShaderCache();
+  final LiquidShaderCache _shaderCache;
+  final bool _ownsShaderCache;
+  final FrameGovernor? _frameGovernor;
   final LiquidPainter _liquidPainter = LiquidPainter();
   final JuiceState _juice = JuiceState();
   late final ParticleSystem _particles = ParticleSystem(qualityTier: _qualityTier);
   late final GameLoop _loop;
+  double _particleCupWidthPx = 42.0;
+  double _particleCupRimHeightPx = 54.0;
 
   LevelSpec _level;
   WorldSpec _world;
@@ -478,7 +491,9 @@ class LevelRunner extends ChangeNotifier {
     final centerIdx = _cupSims.length > 1 ? 1 : 0;
     _renderHeights = _cupRenderHeights[centerIdx];
     _renderFoam = _cupRenderFoam[centerIdx];
-    _syncMultiCupSnapshots();
+    _rebuildMultiCupSnapshots();
+    _syncParticleCupMetrics();
+    _frameGovernor?.onLevelStart();
 
     if (_isMarathon) {
       _marathonGen = MarathonGenerator(
@@ -920,11 +935,21 @@ class LevelRunner extends ChangeNotifier {
     _renderFoam = _cupRenderFoam[1];
     _didPerformanceDowngrade = true;
     _overBudgetFrames = 0;
-    _syncMultiCupSnapshots();
+    _rebuildMultiCupSnapshots();
     notifyListeners();
   }
 
-  void _syncMultiCupSnapshots() {
+  void _syncParticleCupMetrics() {
+    final geom = GlassPainter.buildGeometryCached(
+      canvasSize: const Size(114.0, 114.0),
+      shape: _activeCup,
+      heightOccupancy: 0.48,
+    );
+    _particleCupWidthPx = geom.baseWidthPx;
+    _particleCupRimHeightPx = geom.interiorHeightPx;
+  }
+
+  void _rebuildMultiCupSnapshots() {
     if (_cupSims.length <= 1) {
       _multiCupSnapshots = const <TrayCupRenderSnapshot>[];
       return;
@@ -945,6 +970,29 @@ class LevelRunner extends ChangeNotifier {
       ),
       growable: false,
     );
+  }
+
+  void _syncMultiCupSnapshots() {
+    if (_cupSims.length <= 1) {
+      return;
+    }
+    if (_multiCupSnapshots.length != _cupSims.length) {
+      _rebuildMultiCupSnapshots();
+      return;
+    }
+    for (var i = 0; i < _cupSims.length; i++) {
+      final s = _cupSims[i];
+      _multiCupSnapshots[i].updateMetrics(
+        sloshEnergy: s.sloshEnergy,
+        nearRimRatio: s.nearRimRatio,
+        remainingFraction: s.effectiveRemainingFraction,
+        iceSim: s.iceSim,
+        cherryAttached: s.cherryAttached,
+        cherryXNorm: s.cherryXNorm,
+        cherryYFrac: s.cherryYFrac,
+        cherryAngleRad: s.cherryAngleRad,
+      );
+    }
   }
 
   void setDebugRoll(double roll) => _debugTilt?.setRoll(roll);
@@ -1101,18 +1149,13 @@ class LevelRunner extends ChangeNotifier {
         glassAccelY: tray.glassAccelY,
         gScale: _activeGScale,
       );
-      final geom = GlassPainter.buildGeometry(
-        canvasSize: const Size(114.0, 114.0),
-        shape: _activeCup,
-        heightOccupancy: 0.48,
-      );
       _particles.step(
         dt: dt,
         sim: _sim,
         spec: _activeDrink,
         trayAngle: tray.angle,
-        glassWidthPx: geom.baseWidthPx,
-        rimHeightPx: geom.interiorHeightPx,
+        glassWidthPx: _particleCupWidthPx,
+        rimHeightPx: _particleCupRimHeightPx,
         floorY: 96.0,
       );
       return;
@@ -1379,18 +1422,13 @@ class LevelRunner extends ChangeNotifier {
       }
     }
 
-    final geom = GlassPainter.buildGeometry(
-      canvasSize: const Size(114.0, 114.0),
-      shape: _activeCup,
-      heightOccupancy: 0.48,
-    );
     _particles.step(
       dt: dt,
       sim: _sim,
       spec: _activeDrink,
       trayAngle: tray.angle,
-      glassWidthPx: geom.baseWidthPx,
-      rimHeightPx: geom.interiorHeightPx,
+      glassWidthPx: _particleCupWidthPx,
+      rimHeightPx: _particleCupRimHeightPx,
       floorY: 96.0,
     );
 
@@ -1500,6 +1538,7 @@ class LevelRunner extends ChangeNotifier {
         _juice.spawnCaption('Safi sana! 3★', mood: CaptionMood.praise);
       }
     }
+    _frameGovernor?.onLevelEnd();
     unawaited(_wakelockToggler(false));
   }
 
@@ -1553,6 +1592,11 @@ class LevelRunner extends ChangeNotifier {
       isActiveGameplay: isPlaying && !_isHeadlessRun,
     );
 
+    _frameGovernor?.updateParticleMetrics(
+      liveCount: _particles.liveCount,
+      cap: _particles.activeCap,
+    );
+
     notifyListeners();
   }
 
@@ -1562,8 +1606,11 @@ class LevelRunner extends ChangeNotifier {
       return;
     }
     _disposed = true;
+    _frameGovernor?.onLevelEnd();
     _loop.dispose();
-    _shaderCache.dispose();
+    if (_ownsShaderCache) {
+      _shaderCache.dispose();
+    }
     _tiltSource.dispose();
     _audio?.stopStageLoops(stopMusic: false);
     _haptics?.cancelAll();
